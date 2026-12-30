@@ -10,6 +10,7 @@
 - [x] 0.8 — Reporting and benchmark improvements
 - [x] 0.9 — Portable installation and stricter release gate
 - [x] 1.0 RC — Paired synthetic benchmarks and release-gate regressions
-- [ ] 1.0 stable — Actual host activation evals and representative real-app validation
+- [x] 1.1 RC — One-command workflow, adaptive scope, fixed dashboard, concise reports
+- [ ] Stable release — Actual host activation evals and representative real-app validation
 
 Each milestone must have tests, limitations, and a changelog entry. Do not publish a stable release or claim superiority without measured comparative evidence.

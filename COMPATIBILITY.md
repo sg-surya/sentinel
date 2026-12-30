@@ -42,11 +42,15 @@ The installer refuses an existing target and symlink directories. It does not
 install dependencies or modify agent settings. Restart/reload the host if needed.
 Keep private .sentinel audit outputs out of version control.
 
+## One-command workflow
+
+In the target project, type SENTINEL (or the slash command if supported). The agent should execute the entire permitted workflow without returning setup instructions, provide milestone updates, and link the generated report. This is a host-executed skill workflow, not an independent background daemon.
+
 ## Manual integration smoke test
 
 Open a disposable full-stack repo, activate SENTINEL explicitly, inspect whether
 the host loads the skill and relative references, and allow only local diagnostic
-commands. Confirm the run directory, 32 checks, eleven reports, dashboard and
+commands. Confirm the run directory, 32 check records, up to eleven applicable reports, dashboard and
 source preservation. Record host version, permissions, success/failure and
 limitations. Repeat separately on each host. A passing Python test alone is not
 proof of host activation or agent behavior.

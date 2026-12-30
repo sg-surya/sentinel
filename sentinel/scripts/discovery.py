@@ -138,6 +138,10 @@ class Discovery:
                 for m in re.finditer(r'(?m)\bmatch\s+(/[\w/{}/=*.-]+)\s*\{',s):
                     self.policies.append(row(path,s,m,pattern=m.group(1),kind='firestore-rule-scope'))
     def finalize(self,dependencies):
+        if 'next' in dependencies:
+            # Cookie options such as path: '/' in Next route handlers are not pages.
+            next_api_files={r['path'] for r in self.framework_routes if r['kind']=='endpoint'}
+            self.routes=[r for r in self.routes if r['path'] not in next_api_files]
         for r in self.framework_routes:
             if 'next' not in dependencies: continue
             src=r.pop('source')

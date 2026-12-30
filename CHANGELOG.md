@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-rc.1 — 2026-12-30
+- Make SENTINEL-only invocations execute the audit instead of returning instructions; add milestone updates and explicit permission boundaries.
+- Add conservative project profiling and evidence-backed database scope exclusion; reject exclusions when data-store indicators are present.
+- Exclude agent configuration and known generated brag-output folders; fix Next.js API cookie paths misidentified as pages.
+- Reject runtime route claims supported only by static inspection.
+- Move HTML into a bundled, offline dashboard template and replace raw inventory dumps with concise reports and links to evidence.
+- Add adaptive-scope and route-evidence regression tests. Full cross-host activation and actual runtime audits remain pending.
+
 ## 1.0.0-rc.1 — 2026-12-30
 - Add paired synthetic inventory oracle, source preservation and verdict regressions; validate structured route/feature evidence.
 - Release candidate: stable cross-host validation remains pending.

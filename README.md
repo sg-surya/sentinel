@@ -9,11 +9,11 @@
 Turn a full-stack web application into a structured, evidence-based production-readiness audit — before you deploy.
 
 [![Tests](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml/badge.svg)](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml)
-[![Version: 1.0.0-rc.1](https://img.shields.io/badge/version-1.0.0--rc.1-2563eb)](RELEASE_STATUS.md)
+[![Version: 1.1.0-rc.1](https://img.shields.io/badge/version-1.1.0--rc.1-2563eb)](RELEASE_STATUS.md)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB)](#quick-start)
 [![Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-0d9488)](https://agentskills.io/)
 
-**8 engineering domains · 32 checks · 11 Markdown reports · 1 HTML dashboard**
+**8 engineering domains · 32 checks · up to 11 Markdown reports · 1 HTML dashboard**
 
 [Quick start](#quick-start) · [What it audits](#what-sentinel-audits) · [Example](#example-output) · [How it works](#how-it-works) · [Roadmap](ROADMAP.md)
 
@@ -33,7 +33,7 @@ SENTINEL is a portable [Agent Skill](https://agentskills.io/) that guides your c
 - **Preserve your code:** diagnosis is the default; no automatic code changes, deployments or dependency installation.
 
 > [!IMPORTANT]
-> SENTINEL is a **release candidate (v1.0.0-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects.
+> SENTINEL is a **release candidate (v1.1.0-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ Review any skill before installing it. Skills run with the permissions of your a
 
 ### 2. Ask your agent to run SENTINEL
 
-Open the target application in your agent and invoke SENTINEL. For example:
+Open the target application in your agent and type **SENTINEL** (or `/sentinel` where the host supports it). The skill directs the agent to begin immediately, execute its internal steps, give milestone updates, and deliver the dashboard without asking you to run Python or fill JSON. For a more explicit request:
 
 ```text
 Use SENTINEL to audit this application for production readiness.
@@ -76,7 +76,7 @@ Use the invocation style supported by your installed agent. Allow only actions a
 
 The agent should return the generated report directory. Open `dashboard.html` in your browser to view scores, coverage, blockers, findings and links to all reports.
 
-No separate dashboard server is required.
+No separate dashboard server is required. A fixed, bundled dashboard template is used for every run; raw evidence stays in JSON rather than being duplicated in the human reports. Unneeded domains are excluded only after justified scope confirmation by the agent.
 
 <details>
 <summary><strong>Alternative: install from a local clone</strong></summary>
@@ -202,7 +202,7 @@ Each run writes a fresh local directory, preserving previous audit runs:
                 └── 10-recommendations.md
 ```
 
-The HTML dashboard is self-contained with status, severity and text filters, per-domain scores and coverage, project inventory, findings and report links. JSON output supports follow-up analysis; Markdown output is suitable for an engineering review.
+The HTML dashboard uses the bundled design template and is self-contained with status, severity and text filters, per-domain scores and coverage, project inventory, findings and report links. JSON output supports follow-up analysis; Markdown output is suitable for an engineering review.
 
 ## Architecture
 
@@ -212,11 +212,14 @@ SENTINEL separates the agent workflow from the deterministic engine and its refe
 sentinel/
 ├── SKILL.md           # Agent entry point and safety contract
 ├── assets/
-│   └── checks.json   # Engineering checks and mandatory gates
+│   ├── checks.json   # Engineering checks and mandatory gates
+│   └── dashboard.html # Fixed offline report template
 ├── references/       # Discovery, scoring and domain playbooks
 └── scripts/
     ├── sentinel.py   # Inventory, validation, scoring and reporting
     ├── discovery.py  # Application structure and integration cues
+    ├── scope.py      # Conservative project profile
+    ├── dashboard.py  # Safe template rendering
     ├── quality.py    # Duplication and import graph metrics
     ├── database.py   # Schema and query candidates
     ├── security.py   # Redacted static security cues
@@ -255,8 +258,8 @@ The optional `browser` and `cost` subcommands are documented by `python sentinel
 
 **Verified release-candidate evidence:**
 
-- **19 local tests passed**, with one optional browser test skipped.
-- **5/5 GitHub Actions jobs passed**: four Windows/Linux and Python version combinations, plus actual Playwright Chromium integration ([CI run](https://github.com/sg-surya/sentinel/actions/runs/52703360282)).
+- **22 local tests passed**, with one optional browser test skipped (1.1 RC).
+- **5/5 GitHub Actions jobs passed for 1.0 RC**: four Windows/Linux and Python version combinations, plus actual Playwright Chromium integration ([CI run](https://github.com/sg-surya/sentinel/actions/runs/52703360282)).
 - **12/12 expected inventory assertions passed** across two synthetic fixtures; source preservation, redaction and release gates also covered by regressions.
 - Skills CLI **1.13.1** discovered the skill and installed it from a local repository for all three agents; the installed engine generated an HTML dashboard.
 - Direct installation from GitHub was attempted but blocked by the test environment's TLS certificate chain; it has not yet been verified from that environment.
@@ -295,7 +298,7 @@ For bug reports, include the host version, project stack, sanitized reproduction
 
 ## Release and licensing
 
-Current release candidate: **v1.0.0-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
+Current release candidate: **v1.1.0-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
 
 ---
 

@@ -33,3 +33,24 @@ class BrowserIntegrationTests(unittest.TestCase):
             self.assertEqual(result['measurements'][0]['images_missing_alt'],1)
             self.assertFalse(result['measurements'][1]['horizontal_overflow'])
         finally: server.shutdown();server.server_close()
+        # Render the installed fixed dashboard in a real browser and exercise its filter.
+        import tempfile
+        import subprocess
+        from playwright.sync_api import sync_playwright
+        runner=Path(__file__).resolve().parents[1]/'sentinel/scripts/sentinel.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); (root/'index.html').write_text('<main>Example</main>',encoding='utf-8')
+            run=Path(subprocess.check_output([sys.executable,str(runner),'init','--root',tmp],text=True).strip())
+            report=Path(subprocess.check_output([sys.executable,str(runner),'report','--root',tmp,'--run',run.name],text=True).strip())
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(headless=True)
+                try:
+                    page=browser.new_page(viewport={'width':360,'height':800})
+                    page.goto((report/'dashboard.html').as_uri())
+                    self.assertEqual(page.locator('#visible').inner_text(),'32 of 32 checks')
+                    page.locator('#status').select_option('FAIL')
+                    self.assertEqual(page.locator('#visible').inner_text(),'0 of 32 checks')
+                    page.locator('#status').select_option('NOT_VERIFIED')
+                    self.assertEqual(page.locator('#visible').inner_text(),'32 of 32 checks')
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                finally: browser.close()
