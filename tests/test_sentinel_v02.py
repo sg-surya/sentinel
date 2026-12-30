@@ -76,7 +76,7 @@ const name = import.meta.env.VITE_PUBLIC_URL;
         self.put('src/App.tsx','export function App(){ return <main/> }')
         path,_=self.init()
         out=self.run_cli('report','--run',path.name)
-        self.assertEqual(len(list((out/'reports').glob('*.md'))),11)
+        self.assertEqual(len(list((out/'reports').glob('*.md'))),15)
         self.assertEqual(json.loads((out/'scores.json').read_text())['verdict'],'INCONCLUSIVE')
         self.assertIn('Project discovery',(out/'dashboard.html').read_text())
         a=json.loads((path/'assessment.json').read_text())

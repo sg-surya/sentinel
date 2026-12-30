@@ -53,6 +53,11 @@ class ReleaseTests(unittest.TestCase):
                 row.update(static_status='PASS',runtime_status='NOT_APPLICABLE',reason='Simulated test fixture',evidence=[{'method':'fixture','reference':'App.tsx:1'}])
             for row in a['feature_matrix']:
                 row.update(status='NOT_APPLICABLE',reason='Synthetic scoring fixture')
+            # New engine refuses a synthetic static-only GO; preserve legacy gate behavior separately.
+            self.assertEqual(verdict(),'INCONCLUSIVE')
+            inventory=run/'inventory.json';old=json.loads(inventory.read_text())
+            old['engine_version']='1.1.1-rc.1';inventory.write_text(json.dumps(old))
+            a['version']='1.1.1-rc.1'
             self.assertEqual(verdict(),'GO CANDIDATE')
             a['checks'][0].update(status='FAIL',severity='critical',impact='Fixture risk',recommendation='Fixture fix')
             self.assertEqual(verdict(),'NO-GO')

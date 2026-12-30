@@ -123,7 +123,7 @@ class Discovery:
             for m in re.finditer(r"""\b(?:supabase|supabaseClient)\.from\s*\(\s*['"]([A-Za-z_][\w.]{0,100})['"]""",s):
                 self.entities.append(row(path,s,m,name=m.group(1),kind='supabase-table-use'))
             for m in re.finditer(r'\b(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]*)',s): self.env.add(m.group(1))
-            if re.search(r'(^|/)(__tests__|tests?|e2e)/|\.(test|spec)\.[jt]sx?$',path): self.test_files.append(path)
+            if re.search(r'(^|/)(__tests__|tests?|e2e)/|\.(test|spec)\.(?:[jt]sx?|[mc][jt]s)$',path): self.test_files.append(path)
         elif suffix in {'.sql','.prisma','.rules'}:
             s=src
             for m in re.finditer(r'(?im)\b(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|model\s+)([A-Za-z_][\w.]*)',s):
@@ -164,7 +164,7 @@ class Discovery:
             used=sorted(set().union(*(usage.get(p,set()) for p in packages)))
             if declared or used: integrations.append({'name':name,'category':category,'declared_packages':declared,'import_sites':used,'state':'import-observed' if used else 'declared-only'})
         routes=unique(self.routes,['path','line','pattern']); endpoints=unique(self.endpoints,['path','line','method','pattern'])
-        coverage=[{'candidate_id':candidate_id(r),'pattern':r['pattern'],'path':r['path'],
+        coverage=[{'candidate_id':candidate_id(r),'pattern':r['pattern'],'path':r['path'],'line':r['line'],
                     'kind':'page' if r in routes else 'endpoint','method':r.get('method'),'static_status':'NOT_VERIFIED','runtime_status':'NOT_VERIFIED','expected_access':'UNKNOWN','reason':'','evidence':[]} for r in routes+endpoints]
         return {'route_candidates':routes,'endpoint_candidates':endpoints,'entity_candidates':unique(self.entities,['path','line','name','kind']),
                 'component_candidates':unique(self.components,['path','line','name','kind']),

@@ -17,7 +17,7 @@ def check_row(r):
     evidence=''.join(f'<li>{e(x.get("method",""))}: {e(x.get("reference",""))}</li>' for x in r.get('evidence',[]) if isinstance(x,dict))
     detail=f'<details><summary>Evidence and recommendation</summary><ul>{evidence or "<li>No evidence recorded.</li>"}</ul><p><b>Impact:</b> {e(r.get("impact") or "—")}</p><p><b>Next step:</b> {e(r.get("recommendation") or "—")}</p><p><b>Verify:</b> {e(r.get("verification") or "—")}</p></details>'
     return f'<tr data-status="{e(r["status"])}" data-severity="{e(r["severity"])}"><th scope="row">{e(r["id"])} {e(r["title"])}<small>{e(r["domain"])}</small></th><td>{e(r["status"].replace("_"," "))}</td><td>{e(r["severity"])}</td><td>{e(r.get("observation") or "No evidence recorded")}{detail}</td></tr>'
-def render_dashboard(out,inv,a,summary,checks,issues):
+def render_dashboard(out,inv,a,summary,checks,issues,deep):
     domain_cards=[]; skipped=[]
     for d in summary['domains']:
         if not d['applicable']:
@@ -34,7 +34,31 @@ def render_dashboard(out,inv,a,summary,checks,issues):
     routes=''.join(f'<tr><td>{e(r.get("pattern",""))}<small>{e(r.get("method") or r.get("kind",""))}</small></td><td>{e(r.get("static_status","NOT_VERIFIED"))}</td><td>{e(r.get("runtime_status","NOT_VERIFIED"))}</td><td>{e(r.get("expected_access","UNKNOWN"))}</td></tr>' for r in a.get('coverage_map',[])[:200])
     if len(a.get('coverage_map',[]))>200: routes+='<tr><td colspan="4">Additional records available in assessment.json</td></tr>'
     candidate_labels={'route_candidates':'Page route candidates','endpoint_candidates':'API endpoint candidates','entity_candidates':'Data entity candidates','component_candidates':'Component candidates','http_request_candidates':'HTTP call candidates','local_import_edges':'Local import candidates','integration_details':'Integration candidates','test_file_candidates':'Test file candidates'}
-    values={'PROJECT':e(a['project']),'PROJECT_TYPE':e(summary['project_scope']['project_type']),'VERDICT':e(verdict),'VERDICT_EXPLANATION':e(descriptions[verdict]),
+    coverage=deep.get('coverage',{})
+    operations=''.join(metric(k.replace(':',' · ').replace('_',' ').title(),v,'Static call sites') for k,v in sorted(deep['operation_counts'].items()))
+    hotspots=''.join(f'<tr><td>{e(r["path"])}</td><td>{e(r["scope"])}</td><td>{e(", ".join(f"{k}: {v}" for k,v in sorted(r["counts"].items())))}</td><td>{e(", ".join(r["direct_route_patterns"]) or "Shared / unresolved")}</td></tr>' for r in deep['hotspots'])
+    scenario_cards=[]
+    for r in deep['scenarios']:
+        baseline=r['daily_current']; after=r['daily_proposed']
+        scenario_cards.append(f'<article class="card"><h3>{e(r["journey"])}</h3><p>{e(r["basis"])} · {e(r["assumptions"])}</p><div class="grid">{metric("Reads/day (model)",baseline["reads"])}{metric("Writes/day (model)",baseline["writes"])}{metric("Proposed reads/day",after["reads"] if after else "Not modeled")}{metric("Proposed writes/day",after["writes"] if after else "Not modeled")}</div></article>')
+    commands=[]
+    for p in deep['plan']:
+        recent=next((r for r in reversed(deep['results']) if r.get('script')==p['id']),None)
+        commands.append(f'<tr><td>{e(p["command"])}</td><td>{e(recent["status"] if recent else p["status"])}</td><td>{e(recent["duration_ms"] if recent else "—")}</td></tr>')
+    findings=[]
+    for r in sorted(deep['findings'],key=lambda x:SEVERITY.index(x['severity'])):
+        evidence=''.join(f'<li>{e(x["method"])}: {e(x["reference"])}</li>' for x in r['evidence'])
+        findings.append(f'<article class="issue"><span class="severity" data-severity="{e(r["severity"])}">{e(r["severity"])} · {e(r["status"])} · {e(r["id"])}</span><h3>{e(r["title"])}</h3><p>{e(r["observation"])}</p><details><summary>Impact, fix and verification</summary><p><b>Impact:</b> {e(r["impact"])}</p><p><b>Fix:</b> {e(r["recommendation"])}</p><p><b>Verify:</b> {e(r["verification"])}</p><ul>{evidence}</ul></details></article>')
+    if deep['findings']:
+        selected=sorted(deep['findings'],key=lambda x:(x['status']!='CONFIRMED',SEVERITY.index(x['severity'])))[:5]
+        priorities=''.join(f'<article class="issue"><span class="severity" data-severity="{e(r["severity"])}">{e(r["severity"])} · {e(r["status"])} · {e(r["id"])}</span><h3>{e(r["title"])}</h3><p>{e(r["observation"])}</p><p><b>Next:</b> {e(r["recommendation"])}</p></article>' for r in selected)
+    values={'OPERATIONS':operations or '<p>No supported call sites detected; this is not proof of absence.</p>',
+            'HOTSPOTS':hotspots or '<tr><td colspan="4">No hotspots detected</td></tr>',
+            'WORKLOAD':''.join(scenario_cards) or ('<p>Database scope excluded with evidence.</p>' if not deep['database_applicable'] else '<div class="card"><strong>Not verified</strong><p>No workload measurements or assumptions supplied. Source call sites cannot be converted into billed reads or writes.</p></div>'),
+            'EXECUTIONS':''.join(commands) or '<tr><td colspan="3">No supported root scripts detected</td></tr>',
+            'FILE_REVIEW':metric('Source files reviewed',f'{coverage.get("files",0)}/{coverage.get("total_files",0)}')+metric('Distinct source lines reviewed',f'{coverage.get("lines",0)}/{coverage.get("total_lines",0)}'),
+            'DETAILED_FINDINGS':''.join(findings) or '<p>No individual findings recorded. The risk register is incomplete.</p>',
+            'PROJECT':e(a['project']),'PROJECT_TYPE':e(summary['project_scope']['project_type']),'VERDICT':e(verdict),'VERDICT_EXPLANATION':e(descriptions[verdict]),
             'HERO_METRICS':metric('Health index',score(summary['overall']),'Assessed checks only')+metric('Assessment coverage',percent(summary['coverage']))+metric('Runtime route coverage',percent(rc['runtime']['percentage']))+metric('Release blockers',len(summary['blockers']))+metric('Unassessed checks',summary['unknown_checks'])+metric('Source inspections',summary.get('source_inspection_receipts',0),'Current-run receipts; not proof of correctness'),
             'PRIORITIES':priorities or '<p>No assessed findings recorded. Review missing evidence below.</p>',
             'DOMAINS':''.join(domain_cards) or '<p>No applicable domains recorded.</p>','SKIPPED':('<details><summary>Out of scope domains</summary><ul>'+''.join(skipped)+'</ul></details>') if skipped else '',

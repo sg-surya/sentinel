@@ -13,3 +13,5 @@ Only write reports under the run directory. Keep private audit outputs out of co
 For GO CANDIDATE, also require reconciled discovery and no unresolved route or
 feature journey coverage. Cite evidence objects with nonempty method and reference.
 A justified NOT_APPLICABLE is not a shortcut to bypass runtime testing.
+
+Current-release route coverage requires direct inspection of each declaration and source citation; unsupported blanket static claims are downgraded. Runtime-sensitive checks cannot pass from source-only evidence. A root npm build/test script pass requires a current-run execution receipt when that supported script is present. Script receipts are local metadata, not tamper-proof attestation; do not fabricate them. See [deep review](deep-review.md) for structured findings and workload models.

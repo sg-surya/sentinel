@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0-rc.1 — 2026-12-30
+- Add offline Firestore, Prisma, Supabase and HTTP operation-site inventory with file hotspots, repeated expressions, nearby optimization signals and path-based application/test/auxiliary breakdown.
+- Add explicit per-journey reads/writes models and proposed 30-day projections; no inferred live usage or billing.
+- Add opt-in reviewed root npm script execution receipts, source-line coverage, direct route evidence, runtime-PASS restrictions and failed build/test release gate.
+- Add separate individual risk register and four deterministic Markdown annexes; redesign dashboard with operation, workload and execution views.
+- Detect .test.mjs/.cjs and related test filenames; preserve 32-check schema and old run input compatibility.
+- Real app runtime audit, broader provider/host validation and independent security re-scan remain pending.
+
 ## 1.1.1-rc.1 — 2026-12-30
 - Address Snyk W007 credential-handling and W011 indirect prompt-injection findings with scanner-only credential triage and restricted synthetic-fixture browser metrics. Independent reassessment pending.
 - Add bounded redacted source excerpts, current-run inspection receipts and rejection of mismatched assessment runs or missing source receipts. Preserve older report inputs.

@@ -9,11 +9,11 @@
 Turn a full-stack web application into a structured, evidence-based production-readiness audit — before you deploy.
 
 [![Tests](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml/badge.svg)](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml)
-[![Version: 1.1.1-rc.1](https://img.shields.io/badge/version-1.1.1--rc.1-2563eb)](RELEASE_STATUS.md)
+[![Version: 1.2.0-rc.1](https://img.shields.io/badge/version-1.2.0--rc.1-2563eb)](RELEASE_STATUS.md)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB)](#quick-start)
 [![Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-0d9488)](https://agentskills.io/)
 
-**8 engineering domains · 32 checks · up to 11 Markdown reports · 1 HTML dashboard**
+**8 engineering domains · 32 checks · up to 15 Markdown reports · 1 HTML dashboard**
 
 [Quick start](#quick-start) · [What it audits](#what-sentinel-audits) · [Example](#example-output) · [How it works](#how-it-works) · [Roadmap](ROADMAP.md)
 
@@ -33,7 +33,7 @@ SENTINEL is a portable [Agent Skill](https://agentskills.io/) that guides your c
 - **Preserve your code:** diagnosis is the default; no automatic code changes, deployments or dependency installation.
 
 > [!IMPORTANT]
-> SENTINEL is a **release candidate (v1.1.1-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects. New audits require current-run source inspection receipts for source-based claims. Credential triage is scanner-only and browser review is restricted to authorized synthetic local fixtures. Redaction is heuristic, and the independent skills.sh/Snyk reassessment is pending.
+> SENTINEL is a **release candidate (v1.2.0-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects. New audits require current-run source inspection receipts for source-based claims. Credential triage is scanner-only and browser review is restricted to authorized synthetic local fixtures. Redaction is heuristic, and the independent skills.sh/Snyk reassessment is pending.
 
 ## Quick start
 
@@ -76,7 +76,7 @@ Use the invocation style supported by your installed agent. Allow only actions a
 
 The agent should return the generated report directory. Open `dashboard.html` in your browser to view scores, coverage, blockers, findings and links to all reports.
 
-No separate dashboard server is required. A fixed, bundled dashboard template is used for every run; raw evidence stays in JSON rather than being duplicated in the human reports. Unneeded domains are excluded only after justified scope confirmation by the agent.
+New in v1.2: operation-level database/HTTP call-site inventory, workload modeling with explicit assumptions, file/line inspection coverage, opt-in npm script receipts and a separate detailed risk register. No separate dashboard server is required. A fixed, bundled dashboard template is used for every run; raw evidence stays in JSON rather than being duplicated in the human reports. Unneeded domains are excluded only after justified scope confirmation by the agent.
 
 <details>
 <summary><strong>Alternative: install from a local clone</strong></summary>
@@ -245,7 +245,7 @@ python sentinel/scripts/sentinel.py report --root /path/to/app --run RUN_ID
 
 Replace `RUN_ID` with the ID emitted during initialization. When installed as a skill, use the corresponding installed script path. A source fingerprint helps detect stale assessments; changed source requires a new audit. Rendering an unassessed template produces an INCONCLUSIVE verdict.
 
-The optional `browser` and `cost` subcommands are documented by `python sentinel/scripts/sentinel.py --help`. Browser measurements require a disposable local synthetic fixture without external/user-submitted content, explicit authorization and separately available Playwright/Chromium; cost estimates require user-supplied figures and are not live provider prices.
+The optional `verify`, `browser` and `cost` subcommands are documented by `python sentinel/scripts/sentinel.py --help`. Verification runs existing reviewed root npm scripts only in authorized, independently isolated disposable workspaces; it is not a sandbox. Browser measurements require a disposable local synthetic fixture without external/user-submitted content, explicit authorization and separately available Playwright/Chromium; cost estimates require user-supplied figures and are not live provider prices.
 
 </details>
 
@@ -259,7 +259,7 @@ The optional `browser` and `cost` subcommands are documented by `python sentinel
 
 **Verified release-candidate evidence:**
 
-- **26 local tests passed**, with one optional browser test skipped (1.1.1 RC).
+- **32 local tests passed**, with one optional browser test skipped (1.2 RC).
 - **5/5 GitHub Actions jobs passed for 1.0 RC**: four Windows/Linux and Python version combinations, plus actual Playwright Chromium integration ([CI run](https://github.com/sg-surya/sentinel/actions/runs/52703360282)).
 - **12/12 expected inventory assertions passed** across two synthetic fixtures; source preservation, redaction and release gates also covered by regressions.
 - Skills CLI **1.13.1** discovered the skill and installed it from a local repository for all three agents; the installed engine generated an HTML dashboard.
@@ -299,7 +299,7 @@ For bug reports, include the host version, project stack, sanitized reproduction
 
 ## Release and licensing
 
-Current release candidate: **v1.1.1-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
+Current release candidate: **v1.2.0-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
 
 ---
 

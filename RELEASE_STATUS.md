@@ -1,5 +1,9 @@
 # SENTINEL release candidates — engineering report
 
+## 1.2.0-rc.1 deep audit update
+
+Adds deterministic operation-site inventory, explicit workload assumptions and forecasts, direct route/source coverage, opt-in existing root npm script receipts and individual risk register. 32 local tests passed (one optional browser skip), including actual successful and failing synthetic npm tests, workload arithmetic and known call-site fixtures. Local Chromium launch was attempted but the wrapper lacked its installed executable; the expanded browser fixture is covered by GitHub Actions. No production database access or live billing measurement, no actual Arena source available in this workspace, and no independent Snyk re-audit or live host activation verified.
+
 ## 1.1.1-rc.1 safety and freshness update
 
 26 local tests passed; 1 optional browser test skipped. Four new tests cover recognized secret masking, sensitive path refusal, missing/out-of-range receipts and stale assessment/receipt rejection. The changes address the two reported Snyk concerns (W007 and W011); no independent rescanning result is claimed. Receipts are local audit metadata, not tamper-proof attestation, and masking is heuristic. The Arena application itself was not re-audited here. Runtime access and real host activation remain unverified.

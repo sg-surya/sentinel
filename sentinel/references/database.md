@@ -3,3 +3,7 @@ Identify providers, configured clients, migrations, schemas, tables/collections,
 
 
 Use inventory.json database_candidates for declared SQL columns, constraints, Prisma fields, migration paths, RLS/transaction markers, query sites and related indexes/policies. Reconcile migration order and actual schema before concluding a constraint is absent. Query-limit/filter hints are local lexical markers and do not establish execution behavior. Test RLS or rules using approved disposable fixtures and separately record denied/allowed roles. Document unknown backup/recovery evidence.
+
+## Operation and consumption audit
+
+Read [deep review](deep-review.md) for per-file operation candidates and explicit workload assumptions. Map operation sites to actual entry paths, review duplicate fetches, listeners/reconnects, per-user fan-out, write frequency, atomic increments, batching, cache hits and invalidation, and index cardinality. Compare current versus proposed document operations per journey only with an explicit evidence basis. Actual database reads/writes and billing require authorized telemetry or isolated measurement; no live provider access by default.

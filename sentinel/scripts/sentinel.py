@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v1.1.1-rc.1: local inventory and evidence-linked report generator."""
+"""SENTINEL v1.2.0-rc.1: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -20,8 +20,11 @@ from features import Features, estimated_token_cost
 from scope import profile
 from dashboard import render_dashboard
 from safe_source import excerpt, redact_lines
+from deep_audit import DeepAudit
+from workload import calculate
+from execution import plan, run_script
 
-ENGINE_VERSION = "1.1.1-rc.1"
+ENGINE_VERSION = "1.2.0-rc.1"
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode','.agents','.claude','.cursor','.opencode','.windsurf','.gemini'}
@@ -40,7 +43,7 @@ def write(path, obj):
 def fingerprint_and_inventory(root):
     digest=hashlib.sha256()
     counts=collections.Counter()
-    dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security(); web=WebSignals(); features=Features()
+    dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security(); web=WebSignals(); features=Features(); deep=DeepAudit()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
@@ -78,6 +81,7 @@ def fingerprint_and_inventory(root):
                 security.inspect(rel,src)
                 web.inspect(rel,src)
                 features.inspect(rel,src)
+                deep.inspect(rel,src)
             if name=='package.json':
                 try:
                     m=json.loads(src)
@@ -87,7 +91,9 @@ def fingerprint_and_inventory(root):
                             names_in_group=sorted(x for x in m[key] if re.fullmatch(r'[A-Za-z0-9@_./-]{1,200}',x))
                             dep.update(names_in_group); groups[key]=names_in_group
                     manifest_scripts=m.get('scripts',{})
-                    manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
+                    manager=m.get('packageManager','')
+                    manager=manager.split('@',1)[0] if isinstance(manager,str) else ''
+                    manifests.append({'path':rel,'package_manager':manager if manager in {'npm','pnpm','yarn','bun'} else 'unknown','scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
     inv={'schema_version':'1.0.0-rc.1','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
@@ -104,6 +110,8 @@ def fingerprint_and_inventory(root):
     inv['web_candidates']=web.finalize()
     inv['feature_api_candidates']=features.finalize(inv)
     inv['project_profile']=profile(inv)
+    inv['deep_operations']=deep.finalize(inv)
+    inv['verification_plan']=plan(manifests,locks)
     return inv
 
 def safe_dir(root, run=None, create=False):
@@ -140,7 +148,7 @@ def init(root):
     write(folder/'assessment.json',{'version':ENGINE_VERSION,'run_id':run,'fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[{'candidate_id':r['candidate_id'],'pattern':r.get('pattern',''),'expected_behavior':'','observed_behavior':'','status':'NOT_VERIFIED','evidence':[]} for r in inv.get('coverage_candidates',[]) if r.get('kind')=='page'],
          'scope':{'project_type':inv['project_profile']['project_type'],'database_status':'UNCONFIRMED','database_reason':'','database_evidence':[]},
-         'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
+         'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'detailed_findings':[],'workload_scenarios':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
 
 def esc(value):
@@ -161,8 +169,9 @@ def report(root,run):
     for name in ['inventory.json','assessment.json']:
         if (folder/name).is_symlink(): raise ValueError('Refusing symlink input')
     inv=load(folder/'inventory.json'); a=load(folder/'assessment.json')
-    fresh=inv.get('engine_version')==ENGINE_VERSION
-    if fresh and (inv.get('run_id')!=run or a.get('run_id')!=run or a.get('version')!=ENGINE_VERSION):
+    fresh=inv.get('engine_version') in {'1.1.1-rc.1',ENGINE_VERSION}
+    deep_run=inv.get('engine_version')==ENGINE_VERSION
+    if fresh and (inv.get('run_id')!=run or a.get('run_id')!=run or a.get('version')!=inv.get('engine_version')):
         raise ValueError('Assessment belongs to a different run; initialize and inspect again')
     receipt_path=folder/'inspections.jsonl'
     if receipt_path.is_symlink(): raise ValueError('Refusing symlink inspection receipts')
@@ -178,6 +187,12 @@ def report(root,run):
             if not any(isinstance(r,dict) and r.get('run_id')==run and r.get('path')==file and (not first or r['start']<=int(first)<=int(last or first)<=r['end']) for r in receipts):
                 raise ValueError('Source evidence missing current-run inspection receipt: '+file)
 
+    verification_path=folder/'verification.jsonl'
+    if verification_path.is_symlink(): raise ValueError('Refusing symlink verification receipts')
+    executions=[json.loads(line) for line in verification_path.read_text(encoding='utf-8').splitlines() if line] if verification_path.is_file() else []
+    executions=[r for r in executions if isinstance(r,dict) and r.get('run_id')==run]
+    def executed(script):
+        return next((r.get('status')=='PASS' for r in reversed(executions) if r.get('script')==script),False)
     if inv['fingerprint']!=a['fingerprint'] or fingerprint_and_inventory(root)['fingerprint']!=inv['fingerprint']:
         raise ValueError('Source changed or evidence candidate mismatch. Start a fresh audit.')
     scope=a.get('scope',{})
@@ -206,6 +221,17 @@ def report(root,run):
             raise ValueError('Justification required: '+cid)
         if status in {'FAIL','PARTIAL'} and (not c.get('recommendation','').strip() or not c.get('impact','').strip()):
             raise ValueError('Impact and recommendation required: '+cid)
+        if deep_run and status=='PASS' and cid in {'OPS-01','OPS-02','SEC-02','UX-01','UX-04','PRF-02','AIF-01','AIF-02','AIF-03'}:
+            runtime=any(isinstance(ev,dict) and ev.get('method','').lower() in {'runtime','browser','browser_probe','test','integration_test','e2e','measurement','executed_test','http_probe'} for ev in c.get('evidence',[]))
+            # Agent-reported runtime is still not independently attested. Build/tests require current-run script receipt.
+            supported={p['id'] for p in inv.get('verification_plan',[]) if p.get('supported')}
+            if cid=='OPS-01' and 'build' in supported:runtime=executed('build')
+            if cid=='OPS-02' and 'test' in supported:runtime=executed('test')
+            if not runtime:
+                c={**c,'status':'PARTIAL','observation':c['observation']+' Runtime evidence is missing; this is not a complete pass.',
+                   'impact':c.get('impact') or 'Release behavior remains unverified.',
+                   'recommendation':c.get('recommendation') or 'Execute the relevant authorized checks in an isolated synthetic environment.',
+                   'verification':c.get('verification') or 'Record current-run results and coverage.'}
         if scope_status=='NOT_APPLICABLE' and cid.startswith('DAT-'):
             c={**c,'status':'NOT_APPLICABLE','severity':'info','observation':scope['database_reason'],
                'evidence':scope['database_evidence'],'impact':'','recommendation':'','verification':''}
@@ -215,11 +241,23 @@ def report(root,run):
     if 'coverage_candidates' in inv:
         expected_routes={r['candidate_id'] for r in inv.get('coverage_candidates',[])}
         seen_routes=set()
+        route_index={x['candidate_id']:x for x in inv.get('coverage_candidates',[])}
         for r in coverage_rows:
             cid=r.get('candidate_id')
             if cid:
                 if cid in seen_routes: raise ValueError('Duplicate coverage candidate: '+cid)
                 seen_routes.add(cid)
+                if deep_run and cid in route_index and any(r.get(k)!=route_index[cid].get(k) for k in ('path','pattern','kind','method','line')):raise ValueError('Route candidate identity changed; retain original and add confirmed route separately')
+            if deep_run and r.get('static_status') in {'PASS','PARTIAL','FAIL'}:
+                if not valid_evidence(r.get('evidence')):raise ValueError('Static route evidence required')
+                validate_source_receipts(r['evidence'])
+                target=route_index.get(cid,r)
+                # A blanket inspection of a layout or another endpoint is not route-file review.
+                direct=any(isinstance(x,dict) and x.get('run_id')==run and x.get('path')==target.get('path') and x.get('start',0)<=target.get('line',1)<=x.get('end',0) for x in receipts)
+                cited=any(ev.get('method','').lower() in {'source_inspection','static','source','source_review'} and (ev['reference'].replace('\\','/')==target.get('path') or ev['reference'].replace('\\','/').startswith(str(target.get('path'))+':')) for ev in r.get('evidence',[]))
+                if not direct or not cited:
+                    r['static_status']='NOT_VERIFIED'
+                    r['reason']='No current-run inspection covering this route declaration.'
             for key in ('static_status','runtime_status'):
                 status=r.get(key,'NOT_VERIFIED')
                 if status not in STATUS: raise ValueError('Invalid route coverage status')
@@ -233,14 +271,35 @@ def report(root,run):
                     raise ValueError('Route coverage status requires reason: '+str(cid))
         if expected_routes-seen_routes: raise ValueError('Missing coverage candidates; retain and mark false positives NOT_APPLICABLE')
     features=a.get('feature_matrix',[])
+    if deep_run:
+        expected_features={r['candidate_id'] for r in inv.get('coverage_candidates',[]) if r['kind']=='page'}
+        actual_features=[r.get('candidate_id') for r in features if r.get('candidate_id')]
+        if expected_features-set(actual_features) or len(actual_features)!=len(set(actual_features)):raise ValueError('Retain each discovered feature row exactly once')
     for row in features:
         status=row.get('status','NOT_VERIFIED')
         if status not in STATUS: raise ValueError('Invalid feature status')
         if status in {'PASS','FAIL','PARTIAL'} and not valid_evidence(row.get('evidence')):
             raise ValueError('Feature status requires structured evidence')
         if status in {'PASS','FAIL','PARTIAL'}: validate_source_receipts(row['evidence'])
+        if deep_run and status=='PASS' and not any(ev.get('method','').lower() in {'runtime','browser','browser_probe','test','integration_test','e2e','measurement','executed_test','http_probe'} for ev in row.get('evidence',[])):
+            row['status']='PARTIAL';row['reason']='No runtime journey evidence; static review only.'
         if status in {'NOT_APPLICABLE','BLOCKED'} and not row.get('reason','').strip():
             raise ValueError('Feature status requires reason')
+    detailed=a.get('detailed_findings',[])
+    if not isinstance(detailed,list) or len(detailed)>500: raise ValueError('At most 500 detailed findings allowed')
+    finding_ids=set()
+    for item in detailed:
+        if not isinstance(item,dict) or not re.fullmatch(r'F-[A-Za-z0-9_-]{1,40}',item.get('id','')) or item['id'] in finding_ids:
+            raise ValueError('Detailed findings require unique F- identifiers')
+        finding_ids.add(item['id'])
+        if item.get('check_id') not in expected or item.get('severity') not in SEVERITY or item.get('status') not in {'CONFIRMED','SUSPECTED'}:
+            raise ValueError('Detailed finding requires check, severity and confidence')
+        if not all(isinstance(item.get(k),str) and item[k].strip() for k in ('title','observation','impact','recommendation','verification')):
+            raise ValueError('Detailed finding requires concrete observation, impact, fix and verification')
+        if not valid_evidence(item.get('evidence')):raise ValueError('Detailed finding requires evidence')
+        validate_source_receipts(item['evidence'])
+    scenarios=calculate(a.get('workload_scenarios',[]))
+    if scope_status=='NOT_APPLICABLE' and scenarios:raise ValueError('Database workload scenarios cannot be supplied for excluded database scope')
     def clean_text(value):
         return '\n'.join(redact_lines(value)) if isinstance(value,str) else value
     for record in records.values():
@@ -252,6 +311,12 @@ def report(root,run):
     for row in features:
         for key in ('expected_behavior','observed_behavior','reason'):
             if key in row: row[key]=clean_text(row[key])
+    for item in detailed:
+        for key in ('title','observation','impact','recommendation','verification'):
+            item[key]=clean_text(item[key])
+    for item in scenarios:
+        for key in ('journey','assumptions','measurement_reference'):
+            if key in item:item[key]=clean_text(item[key])
     a['discovery_summary']=clean_text(a.get('discovery_summary',''))
     a['limitations']=[clean_text(x) for x in a.get('limitations',[])]
     scope['database_reason']=clean_text(scope.get('database_reason',''))
@@ -261,6 +326,21 @@ def report(root,run):
         return {'total':len(applicable),'assessed':assessed,'percentage':round(100*assessed/len(applicable),1) if applicable else None}
     route_coverage={'static':coverage_metric('static_status'),'runtime':coverage_metric('runtime_status')}
 
+    ranges=collections.defaultdict(list)
+    for r in receipts:
+        if isinstance(r,dict) and r.get('run_id')==run and isinstance(r.get('start'),int) and isinstance(r.get('end'),int):
+            ranges[r['path']].append((r['start'],r['end']))
+    source_lengths={r['path']:r['lines'] for r in inv.get('source_files',[])}
+    inspected_lines=0; inspected_files=0
+    for path,intervals in ranges.items():
+        if path not in source_lengths:continue
+        end=0
+        for first,last in sorted(intervals):
+            first=max(1,first); last=min(source_lengths[path],last)
+            if last>=first and last>end:
+                inspected_lines+=last-max(end+1,first)+1;end=last
+        if end:inspected_files+=1
+    inspection_coverage={'files':inspected_files,'total_files':len(source_lengths),'lines':inspected_lines,'total_lines':sum(source_lengths.values())}
     # Avoid overwriting prior outputs; report versions remain separate.
     out=folder/('report-'+uuid.uuid4().hex[:8]); out.mkdir()
     reports=out/'reports'; reports.mkdir()
@@ -339,19 +419,28 @@ def report(root,run):
         discovery_gaps.append('Unresolved route or endpoint coverage')
     if any(r.get('status','NOT_VERIFIED') not in {'PASS','NOT_APPLICABLE'} for r in features):
         discovery_gaps.append('Unresolved feature journey evidence')
+    latest_execution={r.get('script'):r for r in executions}
+    blocker.extend('EXEC-'+script.upper() for script in ('build','test') if latest_execution.get(script,{}).get('status')=='FAIL')
+    mandatory_gap.extend('EXEC-'+script.upper() for script in ('build','test') if latest_execution.get(script,{}).get('status')=='TIMEOUT')
+    blocker.extend(x['id'] for x in detailed if x['status']=='CONFIRMED' and x['severity']=='critical')
+    if any(x['status']=='SUSPECTED' and x['severity'] in {'critical','high'} for x in detailed):other_gap.append('Unresolved high-risk candidates')
+    if deep_run and not detailed and any(r['status'] in {'FAIL','PARTIAL'} for r in records.values()):discovery_gaps.append('Individual risk register not populated')
+    if any(x['status']=='CONFIRMED' for x in detailed):other_gap.append('Detailed confirmed findings')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or discovery_gaps or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
     overall=round(sum(vals)/len(vals),1) if vals else None
     coverage=round(100*assessed_total/applicable_total,1) if applicable_total else None
     summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
-             'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'project_scope':{'project_type':scope.get('project_type',project_profile['project_type']),'database_status':scope_status,'database_reason':scope.get('database_reason','')},'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint'],'source_inspection_receipts':sum(isinstance(r,dict) and r.get('run_id')==run for r in receipts)}
+             'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'project_scope':{'project_type':scope.get('project_type',project_profile['project_type']),'database_status':scope_status,'database_reason':scope.get('database_reason','')},'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint'],'inspection_coverage':inspection_coverage,'verification_results':executions,'source_inspection_receipts':sum(isinstance(r,dict) and r.get('run_id')==run for r in receipts)}
     write(out/'scores.json',summary)
-    write(out/'findings.json',{'schema_version':'1.0.0-rc.1','fingerprint':inv['fingerprint'],'checks':check_rows})
-    (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nCurrent-run source inspection receipts: {summary["source_inspection_receipts"]}\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
+    write(out/'findings.json',{'schema_version':ENGINE_VERSION,'fingerprint':inv['fingerprint'],'checks':check_rows,'detailed_findings':detailed})
+    (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nCurrent-run source inspection receipts: {summary["source_inspection_receipts"]}\n\nSource review: {inspected_files}/{len(source_lengths)} files; {inspected_lines}/{sum(source_lengths.values())} distinct lines. Runtime route coverage: {route_coverage["runtime"]["percentage"]}%.\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
       '\n'.join(f"- {s['domain']}: {s['score'] if s['score'] is not None else 'Unscored'} / 100 ({s['assessed']}/{s['applicable']} assessed)" if s['applicable'] else f"- {s['domain']}: Not applicable — {s.get('scope_note','')} " for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\nDiscovery gaps: '+', '.join(discovery_gaps)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
     issues.sort(key=lambda r:['critical','high','medium','low','info'].index(r['severity']))
     (reports/'10-recommendations.md').write_text('# Recommendations\n\n'+('No confirmed issues recorded. This does not prove absence of defects.' if not issues else '\n\n'.join(f"## {r['id']} — {r['severity']}\n{r['recommendation']}\n\nImpact: {r['impact']}\n\nVerify: {r['verification']}" for r in issues)),encoding='utf-8')
-    render_dashboard(out,inv,a,summary,check_rows,issues)
+    from deep_report import write_deep_reports
+    deep_data=write_deep_reports(out,inv,summary,detailed,scenarios)
+    render_dashboard(out,inv,a,summary,check_rows,issues,deep_data)
     progress(folder,'complete','Dashboard and concise engineering reports generated')
     print(out)
 
@@ -366,6 +455,10 @@ def main():
     inspect=sub.add_parser('inspect')
     inspect.add_argument('--root',required=True);inspect.add_argument('--run',required=True)
     inspect.add_argument('--file',required=True);inspect.add_argument('--start',type=int,default=1);inspect.add_argument('--end',type=int,default=80)
+    verify=sub.add_parser('verify')
+    verify.add_argument('--root',required=True);verify.add_argument('--run',required=True)
+    verify.add_argument('--check',required=True);verify.add_argument('--authorized-local',action='store_true',required=True)
+    verify.add_argument('--timeout',type=int,default=90)
     cost=sub.add_parser('cost')
     for field in ['requests','input-tokens','output-tokens','input-rate','output-rate']:
         cost.add_argument('--'+field,required=True)
@@ -381,6 +474,17 @@ def main():
     try:
         if args.action=='init': init(root)
         elif args.action=='report': report(root,args.run)
+        elif args.action=='verify':
+            if not re.fullmatch(r'\d{8}T\d{6}Z-[0-9a-f]{8}',args.run) or not 1<=args.timeout<=180: raise ValueError('Invalid run or timeout')
+            folder=safe_dir(root,args.run)
+            if (folder/'inventory.json').is_symlink():raise ValueError('Refusing symlink inventory')
+            inv=load(folder/'inventory.json')
+            if inv.get('run_id')!=args.run or fingerprint_and_inventory(root)['fingerprint']!=inv['fingerprint']:raise ValueError('Start a fresh audit before execution')
+            target=folder/'verification.jsonl'
+            if target.is_symlink():raise ValueError('Refusing symlink verification receipts')
+            result=run_script(root,folder,args.run,args.check,args.timeout)
+            with target.open('a',encoding='utf-8') as f:f.write(json.dumps(result)+'\n')
+            print(json.dumps(result))
         elif args.action=='inspect':
             if not re.fullmatch(r'\d{8}T\d{6}Z-[0-9a-f]{8}',args.run): raise ValueError('Invalid run id')
             folder=safe_dir(root,args.run)
