@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.8: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.9: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -39,7 +39,7 @@ def fingerprint_and_inventory(root):
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(base)/d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(base)/d).is_symlink() and (Path(base)/d).relative_to(root).as_posix() not in {'.claude/skills/sentinel','.agents/skills/sentinel'})
         for name in sorted(names):
             p=Path(base)/name; rel=p.relative_to(root).as_posix()
             if p.is_symlink() or not p.is_file(): continue
@@ -85,7 +85,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.8.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.9.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -119,7 +119,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.8.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.9.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[{'candidate_id':r['candidate_id'],'pattern':r.get('pattern',''),'expected_behavior':'','observed_behavior':'','status':'NOT_VERIFIED','evidence':[]} for r in inv.get('coverage_candidates',[]) if r.get('kind')=='page'],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -233,16 +233,20 @@ def report(root,run):
         if d['id'] in {'functionality-audit','api-ai-cost-audit'}:
             lines.extend(['','## Static feature and API review cues','~~~json',json.dumps(inv.get('feature_api_candidates',{}),indent=2,ensure_ascii=False),'~~~'])
         (reports/f"{idx:02}-{d['id']}.md").write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
+    discovery_gaps=[]
+    if not a.get('discovery_summary','').strip(): discovery_gaps.append('Discovery has not been reconciled')
+    if any(r.get(k,'NOT_VERIFIED') in {'NOT_VERIFIED','BLOCKED','PARTIAL','FAIL'} for r in coverage_rows for k in ('static_status','runtime_status')):
+        discovery_gaps.append('Unresolved route or endpoint coverage')
+    verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or discovery_gaps or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
     overall=round(sum(vals)/len(vals),1) if vals else None
     coverage=round(100*assessed_total/applicable_total,1) if applicable_total else None
     summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
-             'mandatory_gaps':mandatory_gap,'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint']}
+             'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint']}
     write(out/'scores.json',summary)
-    write(out/'findings.json',{'schema_version':'0.8.0','fingerprint':inv['fingerprint'],'checks':check_rows})
+    write(out/'findings.json',{'schema_version':'0.9.0','fingerprint':inv['fingerprint'],'checks':check_rows})
     (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
-      '\n'.join(f"- {s['domain']}: {s['score']} / 100 ({s['assessed']}/{s['applicable']} assessed)" for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
+      '\n'.join(f"- {s['domain']}: {s['score']} / 100 ({s['assessed']}/{s['applicable']} assessed)" for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\nDiscovery gaps: '+', '.join(discovery_gaps)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
     issues.sort(key=lambda r:['critical','high','medium','low','info'].index(r['severity']))
     (reports/'10-recommendations.md').write_text('# Recommendations\n\n'+('No confirmed issues recorded. This does not prove absence of defects.' if not issues else '\n\n'.join(f"## {r['id']} — {r['severity']}\n{r['recommendation']}\n\nImpact: {r['impact']}\n\nVerify: {r['verification']}" for r in issues)),encoding='utf-8')
     cards=''.join(f'<section><h2>{esc(s["domain"])}</h2><strong>{esc(s["score"] if s["score"] is not None else "Unscored")}</strong><p>Coverage: {esc(s["coverage"] if s["coverage"] is not None else "N/A")}% ({s["assessed"]}/{s["applicable"]})</p><progress max="100" value="{s["score"] or 0}"></progress></section>' for s in scores)

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.0 — 2026-12-30
+- Add project-scoped installer, manifest/link checks and host compatibility documentation; unresolved discovery blocks GO CANDIDATE.
+
 ## 0.8.0 — 2026-12-30
 - Add offline dashboard status/severity/search filters, structured findings JSON and escaped check-level evidence summaries.
 
