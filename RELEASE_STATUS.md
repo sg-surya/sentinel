@@ -1,5 +1,9 @@
 # SENTINEL release candidates — engineering report
 
+## 1.1.1-rc.1 safety and freshness update
+
+26 local tests passed; 1 optional browser test skipped. Four new tests cover recognized secret masking, sensitive path refusal, missing/out-of-range receipts and stale assessment/receipt rejection. The changes address the two reported Snyk concerns (W007 and W011); no independent rescanning result is claimed. Receipts are local audit metadata, not tamper-proof attestation, and masking is heuristic. The Arena application itself was not re-audited here. Runtime access and real host activation remain unverified.
+
 ## 1.1.0-rc.1 update
 
 The adaptive workflow preserves the existing engine and adds invocation-first instructions, project scope, milestone progress, concise human reports and a bundled HTML template. Local suite: 22 passed, 1 optional browser test skipped. Synthetic tests verify frontend database exclusion, refusal to exclude detected database indicators, exclusion of installed agent folders, Next.js cookie path correction and rejection of static-only runtime claims. Host activation and full real-app runtime testing remain unverified.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v1.1.0-rc.1: local inventory and evidence-linked report generator."""
+"""SENTINEL v1.1.1-rc.1: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -19,6 +19,9 @@ from browser_probe import WebSignals, probe
 from features import Features, estimated_token_cost
 from scope import profile
 from dashboard import render_dashboard
+from safe_source import excerpt, redact_lines
+
+ENGINE_VERSION = "1.1.1-rc.1"
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode','.agents','.claude','.cursor','.opencode','.windsurf','.gemini'}
@@ -129,11 +132,12 @@ def init(root):
     inv=fingerprint_and_inventory(root)
     run=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8]
     folder=safe_dir(root,run,True)
+    inv.update(run_id=run,engine_version=ENGINE_VERSION)
     write(folder/'inventory.json',inv)
     progress(folder,'profile','Inventory and project profile ready; review scope and evidence')
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'1.1.0-rc.1','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':ENGINE_VERSION,'run_id':run,'fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[{'candidate_id':r['candidate_id'],'pattern':r.get('pattern',''),'expected_behavior':'','observed_behavior':'','status':'NOT_VERIFIED','evidence':[]} for r in inv.get('coverage_candidates',[]) if r.get('kind')=='page'],
          'scope':{'project_type':inv['project_profile']['project_type'],'database_status':'UNCONFIRMED','database_reason':'','database_evidence':[]},
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
@@ -157,6 +161,23 @@ def report(root,run):
     for name in ['inventory.json','assessment.json']:
         if (folder/name).is_symlink(): raise ValueError('Refusing symlink input')
     inv=load(folder/'inventory.json'); a=load(folder/'assessment.json')
+    fresh=inv.get('engine_version')==ENGINE_VERSION
+    if fresh and (inv.get('run_id')!=run or a.get('run_id')!=run or a.get('version')!=ENGINE_VERSION):
+        raise ValueError('Assessment belongs to a different run; initialize and inspect again')
+    receipt_path=folder/'inspections.jsonl'
+    if receipt_path.is_symlink(): raise ValueError('Refusing symlink inspection receipts')
+    receipts=[json.loads(line) for line in receipt_path.read_text(encoding='utf-8').splitlines() if line] if receipt_path.is_file() else []
+    def validate_source_receipts(items):
+        if not fresh: return
+        for ev in items:
+            if ev.get('method','').lower() not in {'source_inspection','static','source','source_review'}: continue
+            ref=ev.get('reference','').replace('\\','/')
+            m=re.fullmatch(r'(.+?)(?::(\d+)(?:-(\d+))?)?',ref)
+            if not m: raise ValueError('Source evidence requires a project-relative file and optional line range')
+            file,first,last=m.groups()
+            if not any(isinstance(r,dict) and r.get('run_id')==run and r.get('path')==file and (not first or r['start']<=int(first)<=int(last or first)<=r['end']) for r in receipts):
+                raise ValueError('Source evidence missing current-run inspection receipt: '+file)
+
     if inv['fingerprint']!=a['fingerprint'] or fingerprint_and_inventory(root)['fingerprint']!=inv['fingerprint']:
         raise ValueError('Source changed or evidence candidate mismatch. Start a fresh audit.')
     scope=a.get('scope',{})
@@ -167,6 +188,7 @@ def report(root,run):
         if project_profile['database_indicators']: raise ValueError('Database indicators present; reconcile them before excluding database domain')
         if not scope.get('database_reason','').strip() or not valid_evidence(scope.get('database_evidence')):
             raise ValueError('Database scope exclusion requires justification and evidence')
+        validate_source_receipts(scope['database_evidence'])
     progress(folder,'validation','Validating assessment evidence and source fingerprint')
     expected={c['id'] for d in registry() for c in d['checks']}
     records={}
@@ -179,6 +201,7 @@ def report(root,run):
                 raise ValueError('Missing observation/evidence: '+cid)
             if not valid_evidence(c['evidence']):
                 raise ValueError('Evidence must include method and reference: '+cid)
+            validate_source_receipts(c['evidence'])
         if status in {'NOT_APPLICABLE','BLOCKED'} and not c.get('observation','').strip():
             raise ValueError('Justification required: '+cid)
         if status in {'FAIL','PARTIAL'} and (not c.get('recommendation','').strip() or not c.get('impact','').strip()):
@@ -202,6 +225,7 @@ def report(root,run):
                 if status not in STATUS: raise ValueError('Invalid route coverage status')
                 if status in {'PASS','FAIL','PARTIAL'} and not valid_evidence(r.get('evidence')):
                     raise ValueError('Route coverage status requires structured evidence: '+str(cid))
+                if status in {'PASS','FAIL','PARTIAL'}: validate_source_receipts(r['evidence'])
                 if key=='runtime_status' and status in {'PASS','FAIL','PARTIAL'} and not any(
                     ev.get('method','').lower() in {'runtime','browser','browser_probe','test','integration_test','e2e','measurement','executed_test','http_probe'} for ev in r.get('evidence',[])):
                     raise ValueError('Runtime route status requires runtime evidence: '+str(cid))
@@ -214,8 +238,23 @@ def report(root,run):
         if status not in STATUS: raise ValueError('Invalid feature status')
         if status in {'PASS','FAIL','PARTIAL'} and not valid_evidence(row.get('evidence')):
             raise ValueError('Feature status requires structured evidence')
+        if status in {'PASS','FAIL','PARTIAL'}: validate_source_receipts(row['evidence'])
         if status in {'NOT_APPLICABLE','BLOCKED'} and not row.get('reason','').strip():
             raise ValueError('Feature status requires reason')
+    def clean_text(value):
+        return '\n'.join(redact_lines(value)) if isinstance(value,str) else value
+    for record in records.values():
+        for key in ('observation','impact','recommendation','verification'):
+            record[key]=clean_text(record.get(key,''))
+    for row in coverage_rows:
+        for key in ('reason','expected_access'):
+            if key in row: row[key]=clean_text(row[key])
+    for row in features:
+        for key in ('expected_behavior','observed_behavior','reason'):
+            if key in row: row[key]=clean_text(row[key])
+    a['discovery_summary']=clean_text(a.get('discovery_summary',''))
+    a['limitations']=[clean_text(x) for x in a.get('limitations',[])]
+    scope['database_reason']=clean_text(scope.get('database_reason',''))
     def coverage_metric(key):
         applicable=[r for r in coverage_rows if r.get(key,'NOT_VERIFIED')!='NOT_APPLICABLE']
         assessed=sum(r.get(key) in {'PASS','FAIL','PARTIAL'} for r in applicable)
@@ -305,10 +344,10 @@ def report(root,run):
     overall=round(sum(vals)/len(vals),1) if vals else None
     coverage=round(100*assessed_total/applicable_total,1) if applicable_total else None
     summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
-             'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'project_scope':{'project_type':scope.get('project_type',project_profile['project_type']),'database_status':scope_status,'database_reason':scope.get('database_reason','')},'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint']}
+             'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'project_scope':{'project_type':scope.get('project_type',project_profile['project_type']),'database_status':scope_status,'database_reason':scope.get('database_reason','')},'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint'],'source_inspection_receipts':sum(isinstance(r,dict) and r.get('run_id')==run for r in receipts)}
     write(out/'scores.json',summary)
     write(out/'findings.json',{'schema_version':'1.0.0-rc.1','fingerprint':inv['fingerprint'],'checks':check_rows})
-    (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
+    (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nCurrent-run source inspection receipts: {summary["source_inspection_receipts"]}\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
       '\n'.join(f"- {s['domain']}: {s['score'] if s['score'] is not None else 'Unscored'} / 100 ({s['assessed']}/{s['applicable']} assessed)" if s['applicable'] else f"- {s['domain']}: Not applicable — {s.get('scope_note','')} " for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\nDiscovery gaps: '+', '.join(discovery_gaps)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
     issues.sort(key=lambda r:['critical','high','medium','low','info'].index(r['severity']))
     (reports/'10-recommendations.md').write_text('# Recommendations\n\n'+('No confirmed issues recorded. This does not prove absence of defects.' if not issues else '\n\n'.join(f"## {r['id']} — {r['severity']}\n{r['recommendation']}\n\nImpact: {r['impact']}\n\nVerify: {r['verification']}" for r in issues)),encoding='utf-8')
@@ -324,6 +363,9 @@ def main():
         if action=='report': sp.add_argument('--run',required=True)
         if action=='browser':
             sp.add_argument('--url',required=True); sp.add_argument('--executable'); sp.add_argument('--authorized-local',action='store_true',required=True)
+    inspect=sub.add_parser('inspect')
+    inspect.add_argument('--root',required=True);inspect.add_argument('--run',required=True)
+    inspect.add_argument('--file',required=True);inspect.add_argument('--start',type=int,default=1);inspect.add_argument('--end',type=int,default=80)
     cost=sub.add_parser('cost')
     for field in ['requests','input-tokens','output-tokens','input-rate','output-rate']:
         cost.add_argument('--'+field,required=True)
@@ -339,6 +381,16 @@ def main():
     try:
         if args.action=='init': init(root)
         elif args.action=='report': report(root,args.run)
+        elif args.action=='inspect':
+            if not re.fullmatch(r'\d{8}T\d{6}Z-[0-9a-f]{8}',args.run): raise ValueError('Invalid run id')
+            folder=safe_dir(root,args.run)
+            if not folder.is_dir() or (folder/'inventory.json').is_symlink() or not (folder/'inventory.json').is_file(): raise ValueError('Run not initialized')
+            result=excerpt(root,args.file,args.start,args.end)
+            receipt=folder/'inspections.jsonl'
+            if receipt.is_symlink(): raise ValueError('Refusing symlink inspection receipts')
+            with receipt.open('a',encoding='utf-8') as f:
+                f.write(json.dumps({'run_id':args.run,**{k:result[k] for k in ('path','start','end')}})+'\n')
+            print(json.dumps(result,ensure_ascii=False))
         else:
             try: print(json.dumps(probe(args.url,args.executable),indent=2))
             except Exception:

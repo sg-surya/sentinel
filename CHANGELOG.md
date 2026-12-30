@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1-rc.1 — 2026-12-30
+- Address Snyk W007 credential-handling and W011 indirect prompt-injection findings with scanner-only credential triage and restricted synthetic-fixture browser metrics. Independent reassessment pending.
+- Add bounded redacted source excerpts, current-run inspection receipts and rejection of mismatched assessment runs or missing source receipts. Preserve older report inputs.
+- Display inspection receipt count, mask recognized credential literals in report narratives and add four safety/freshness regression tests. Redaction and receipts are not comprehensive security controls or proof of correct conclusions.
+
 ## 1.1.0-rc.1 — 2026-12-30
 - Make SENTINEL-only invocations execute the audit instead of returning instructions; add milestone updates and explicit permission boundaries.
 - Add conservative project profiling and evidence-backed database scope exclusion; reject exclusions when data-store indicators are present.

@@ -13,6 +13,7 @@ class ReportingTests(unittest.TestCase):
             def run(*args):
                 return pathlib.Path(subprocess.check_output([sys.executable,str(RUNNER),*args,'--root',tmp],text=True).strip())
             folder=run('init')
+            run('inspect','--run',folder.name,'--file','app.js')
             a=json.loads((folder/'assessment.json').read_text())
             a['checks'][0].update(status='PARTIAL',severity='high',observation='<script>alert(1)</script>',evidence=[{'method':'static','reference':'app.js:1'}],impact='risk',recommendation='fix')
             (folder/'assessment.json').write_text(json.dumps(a))
