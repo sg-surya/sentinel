@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.0 — 2026-12-30
+- Add offline dashboard status/severity/search filters, structured findings JSON and escaped check-level evidence summaries.
+
 ## 0.7.0 — 2026-12-30
 - Add static feature integrity and API/AI review cues, and assumption-driven token cost calculator.
 

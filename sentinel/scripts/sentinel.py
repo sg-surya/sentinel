@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.7: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.8: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -85,7 +85,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.7.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.8.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -119,7 +119,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.7.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.8.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[{'candidate_id':r['candidate_id'],'pattern':r.get('pattern',''),'expected_behavior':'','observed_behavior':'','status':'NOT_VERIFIED','evidence':[]} for r in inv.get('coverage_candidates',[]) if r.get('kind')=='page'],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -194,6 +194,7 @@ def report(root,run):
     discovery.extend(f"| {md(r.get('pattern',''))} | {md(r.get('kind',''))} | {md(r.get('static_status','NOT_VERIFIED'))} | {md(r.get('runtime_status','NOT_VERIFIED'))} | {md(r.get('expected_access','UNKNOWN'))} | {md(r.get('path',''))} |" for r in coverage_rows)
     discovery+=['## Heuristic inventory (not verified)'  , '~~~json',json.dumps(inv,indent=2,ensure_ascii=False),'~~~']
     (reports/'00-project-discovery.md').write_text('\n\n'.join(discovery),encoding='utf-8')
+    check_rows=[]
     scores=[]; blocker=[]; mandatory_gap=[]; issues=[]; unknown_total=0; assessed_total=0; applicable_total=0; other_gap=[]
     for idx,d in enumerate(registry(),1):
         rs=[records[c['id']] for c in d['checks']]
@@ -208,6 +209,7 @@ def report(root,run):
                 '| Check | Status | Severity | Observation |','|---|---|---|---|']
         for spec,r in zip(d['checks'],rs):
             status=r['status']
+            check_rows.append({'domain':d['title'],'title':spec['title'],'mandatory':spec['mandatory'],**r})
             if status=='FAIL' and (spec['mandatory'] or r['severity']=='critical'): blocker.append(r['id'])
             elif spec['mandatory'] and status in {'PARTIAL','NOT_VERIFIED','BLOCKED'}: mandatory_gap.append(r['id'])
             elif status in {'FAIL','PARTIAL','NOT_VERIFIED','BLOCKED'}: other_gap.append(r['id'])
@@ -238,6 +240,7 @@ def report(root,run):
     summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
              'mandatory_gaps':mandatory_gap,'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint']}
     write(out/'scores.json',summary)
+    write(out/'findings.json',{'schema_version':'0.8.0','fingerprint':inv['fingerprint'],'checks':check_rows})
     (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
       '\n'.join(f"- {s['domain']}: {s['score']} / 100 ({s['assessed']}/{s['applicable']} assessed)" for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
     issues.sort(key=lambda r:['critical','high','medium','low','info'].index(r['severity']))
@@ -249,11 +252,23 @@ def report(root,run):
     inventory_cards=''.join(f'<section><h2>{esc(k.replace("_"," ").title())}</h2><strong>{esc(v)}</strong><p>Static candidates</p></section>' for k,v in inv.get('candidate_counts',{}).items())
     quality_metrics=inv.get('quality_candidates',{}).get('metrics',{})
     quality_cards=''.join(f'<section><h2>{esc(k.replace("_"," ").title())}</h2><strong>{esc(v if v is not None else "N/A")}</strong><p>Static heuristic</p></section>' for k,v in quality_metrics.items())
-    doc=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SENTINEL report</title>
-<style>body{{background:#0e141c;color:#e9eff5;font:16px system-ui;margin:0}}main{{max-width:1100px;margin:auto;padding:30px}}h1{{font-size:40px;margin:0}}h2{{font-size:18px}}p{{color:#bdc9d7}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}}section{{background:#18222f;border:1px solid #304050;border-radius:10px;padding:18px}}strong{{font-size:30px;color:#6ee7b7}}a{{color:#a5e7ff}}progress{{width:100%;accent-color:#6ee7b7}}li{{margin:8px 0}}</style><main>
+    table_rows=''.join(f'<tr data-status="{esc(r["status"])}" data-severity="{esc(r["severity"])}"><th scope="row">{esc(r["id"])} {esc(r["title"])}<small>{esc(r["domain"])}</small></th><td>{esc(r["status"])}</td><td>{esc(r["severity"])}</td><td>{esc(r["observation"] or "No evidence recorded")}</td><td>{esc(r["recommendation"] or "—")}</td></tr>' for r in check_rows)
+    limitations_html=''.join(f'<li>{esc(x)}</li>' for x in a.get('limitations',[]))
+    doc=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SENTINEL report</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>body{{background:#0e141c;color:#e9eff5;font:16px system-ui;margin:0}}main{{max-width:1100px;margin:auto;padding:30px}}h1{{font-size:40px;margin:0}}h2{{font-size:18px}}p{{color:#bdc9d7}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}}section{{background:#18222f;border:1px solid #304050;border-radius:10px;padding:18px}}strong{{font-size:30px;color:#6ee7b7}}a{{color:#a5e7ff}}progress{{width:100%;accent-color:#6ee7b7}}li{{margin:8px 0}}small{{display:block;color:#bdc9d7;font-weight:normal}}label{{display:inline-block;margin:8px}}select,input{{font:inherit;padding:8px;background:#18222f;color:#e9eff5;border:1px solid #718096;border-radius:6px}}table{{border-collapse:collapse;width:100%;text-align:left}}th,td{{padding:12px;border-bottom:1px solid #304050;vertical-align:top}}.scroll{{overflow-x:auto}}[hidden]{{display:none!important}}</style><main>
 <h1>SENTINEL</h1><p>{esc(a["project"])} · Engineering diagnostic</p>
 <section><h2>{esc(verdict)}</h2><strong>{esc(overall if overall is not None else "Unscored")}</strong><p>Health index / 100 · Coverage {esc(coverage)}% · {len(blocker)} release blockers · {unknown_total} unassessed checks</p><p>Diagnostic only. Scores exclude unverified checks; they do not override release blockers. Claims require human review.</p></section>
-<h2>Project discovery</h2><p>Route coverage: {coverage_html}</p><div class="grid">{inventory_cards}</div><h2>Code quality signals</h2><div class="grid">{quality_cards}</div><h2>Engineering domains</h2><div class="grid">{cards}</div><h2>Findings</h2><ul>{avoid or "<li>No confirmed findings recorded.</li>"}</ul><h2>Reports</h2><ul>{links}</ul><p>Source fingerprint: {esc(inv["fingerprint"])}</p></main></html>'''
+<h2>Project discovery</h2><p>Route coverage: {coverage_html}</p><div class="grid">{inventory_cards}</div><h2>Code quality signals</h2><div class="grid">{quality_cards}</div><h2>Engineering domains</h2><div class="grid">{cards}</div><h2>Findings</h2><ul>{avoid or "<li>No confirmed findings recorded.</li>"}</ul><h2>All engineering checks</h2><p>Filter confirmed issues or unresolved evidence. No external requests.</p>
+<label>Status <select id="status"><option value="">All</option>{''.join(f'<option>{esc(x)}</option>' for x in sorted(STATUS))}</select></label>
+<label>Severity <select id="severity"><option value="">All</option>{''.join(f'<option>{esc(x)}</option>' for x in sorted(SEVERITY))}</select></label>
+<label>Search <input id="search" type="search"></label><p id="visible" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr><th>Check</th><th>Status</th><th>Severity</th><th>Observation</th><th>Recommendation</th></tr></thead><tbody id="checks">{table_rows}</tbody></table></div>
+<h2>Limitations</h2><ul>{limitations_html}</ul><h2>Reports and data</h2><ul>{links}<li><a href="scores.json">Scores JSON</a></li><li><a href="findings.json">All checks JSON</a></li></ul><p>Source fingerprint: {esc(inv["fingerprint"])}</p></main><script>
+const status=document.getElementById('status'), severity=document.getElementById('severity'), search=document.getElementById('search');
+const rows=Array.from(document.querySelectorAll('#checks tr'));
+function filter(){{let count=0;for(const row of rows){{row.hidden=!!((status.value&&row.dataset.status!==status.value)||(severity.value&&row.dataset.severity!==severity.value)||!row.textContent.toLowerCase().includes(search.value.toLowerCase()));if(!row.hidden)count++;}}document.getElementById('visible').textContent=count+' of '+rows.length+' checks';}}
+for(const el of [status,severity,search])el.addEventListener('input',filter);filter();
+</script></html>'''
     (out/'dashboard.html').write_text(doc,encoding='utf-8')
     print(out)
 

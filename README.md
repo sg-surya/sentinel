@@ -1,6 +1,6 @@
 # SENTINEL
 
-A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. Current development milestone: v0.7.0, diagnosis only (not automated repair).
+A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. Current development milestone: v0.8.0, diagnosis only (not automated repair).
 
 ## Quick start
 
@@ -29,3 +29,7 @@ python -m unittest discover -s tests -v
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md). Host-specific runtime compatibility and external scanner integrations remain unverified. No guarantee of production safety or certification.
+
+The dashboard includes local status, severity and text filters, project inventory,
+domain scores, coverage, report links and machine-readable scores/findings JSON.
+It does not send requests or modify the target application.
