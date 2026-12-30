@@ -52,7 +52,10 @@ def render_dashboard(out,inv,a,summary,checks,issues,deep):
     if deep['findings']:
         selected=sorted(deep['findings'],key=lambda x:(x['status']!='CONFIRMED',SEVERITY.index(x['severity'])))[:5]
         priorities=''.join(f'<article class="issue"><span class="severity" data-severity="{e(r["severity"])}">{e(r["severity"])} · {e(r["status"])} · {e(r["id"])}</span><h3>{e(r["title"])}</h3><p>{e(r["observation"])}</p><p><b>Next:</b> {e(r["recommendation"])}</p></article>' for r in selected)
-    values={'OPERATIONS':operations or '<p>No supported call sites detected; this is not proof of absence.</p>',
+    graph=deep.get('route_graph',{})
+    graph_rows=''.join(f'<tr><td>{e(r.get("method") or "PAGE")} {e(r["pattern"])}</td><td>{sum(r["direct_counts"].values())}</td><td>{sum(r["reachable_counts"].values())}</td><td>{r["reachable_files"]}</td><td>{r["unresolved_edges"]}</td></tr>' for r in sorted(graph.get('routes',[]),key=lambda x:-sum(x['reachable_counts'].values()))[:15])
+    comparison=deep.get('comparison')
+    values={'ROUTE_GRAPH':graph_rows or '<tr><td colspan="5">No route graph available</td></tr>', 'COMPARISON':('<p>Previous run: '+e(comparison['baseline'])+' · '+e(comparison['note'])+'</p><a href="reports/15-comparison.md">View historical comparison</a>') if comparison else '<p>No prior completed run found.</p>','OPERATIONS':operations or '<p>No supported call sites detected; this is not proof of absence.</p>',
             'HOTSPOTS':hotspots or '<tr><td colspan="4">No hotspots detected</td></tr>',
             'WORKLOAD':''.join(scenario_cards) or ('<p>Database scope excluded with evidence.</p>' if not deep['database_applicable'] else '<div class="card"><strong>Not verified</strong><p>No workload measurements or assumptions supplied. Source call sites cannot be converted into billed reads or writes.</p></div>'),
             'EXECUTIONS':''.join(commands) or '<tr><td colspan="3">No supported root scripts detected</td></tr>',

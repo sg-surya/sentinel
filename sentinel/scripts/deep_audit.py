@@ -3,6 +3,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import PurePosixPath
 from discovery import JS, LEX
+from route_graph import route_operations
 
 MAX_SITES = 12000
 
@@ -60,7 +61,7 @@ class DeepAudit:
         if has_firebase:
             for m in re.finditer(r'\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*'+firestore_receiver+r'\s*\.(?:collection|doc|collectionGroup)\s*\(',code):
                 firestore_receiver+='|'+re.escape(m.group(1))
-        found=[]
+        found=[]; chain_start={}
         if has_firebase and re.search(r'\b(?:runTransaction|writeBatch|batch)\s*\(',code):
             firestore_receiver+='|transaction|tx|batch'
         if modular:
@@ -80,7 +81,8 @@ class DeepAudit:
                     op=chain.group(1); pos=end+chain.start(1)
                     # Match against the entire code for correct offsets.
                     cm=re.compile(r'[A-Za-z_]\w*\s*\(').match(code,pos)
-                    if op in METHODS and cm: found.append((cm,'firestore',op,METHODS[op]))
+                    if op in METHODS and cm:
+                        found.append((cm,'firestore',op,METHODS[op]));chain_start[cm.start()]=m.start()
                     newend=matched_end(code,end+chain.end()-1)
                     if newend<=end:break
                     end=newend
@@ -91,7 +93,7 @@ class DeepAudit:
             end=matched_end(code,m.end()-1)
             chain=re.compile(r'\s*\.([A-Za-z_]\w*)\s*\(').match(code,end)
             if chain and chain.group(1) in SUPABASE:
-                found.append((chain,'supabase',chain.group(1),SUPABASE[chain.group(1)]))
+                found.append((chain,'supabase',chain.group(1),SUPABASE[chain.group(1)]));chain_start[chain.start()]=m.start()
         for m in HTTP.finditer(code):found.append((m,'http','request','request'))
         seen=set()
         for m,provider,op,kind in sorted(found,key=lambda x:x[0].start()):
@@ -114,9 +116,8 @@ class DeepAudit:
                 self.sites.append(site)
                 # Identical calls within a file are review cues, not duplicate executions. Do not emit expressions or hashes.
                 end=matched_end(code,m.end()-1)
-                if end>m.end():
-                    expression=re.sub(r'\s+','',raw[m.start():end])
-                    if provider=='firestore' and '.' not in raw[m.start():m.end()] and op in METHODS: continue
+                if end>=m.end() and kind in {'read','listener','request'}:
+                    expression=raw[chain_start.get(m.start(),m.start()):end].strip()
                     self.repeat_keys[(path,provider,kind,expression)].append(site)
     def finalize(self,inv):
         by_file=[]
@@ -131,7 +132,7 @@ class DeepAudit:
         repeated.sort(key=lambda x:(-len(x['lines']),x['path']))
         signals=Counter(s for site in self.sites for s in site['signals'])
         return {'kind':'STATIC_CALL_SITES','scanned_js_files':self.scanned,'counts':dict(self.counts),'counts_by_scope':{k:dict(v) for k,v in self.scopes.items()},'signals':dict(signals),
-                'files':by_file,'sites':self.sites,'repeated_expression_candidates':repeated,'omitted_sites':sum(self.counts.values())-len(self.sites),
+                'route_operation_candidates':route_operations(inv,self.files),'files':by_file,'sites':self.sites,'repeated_expression_candidates':repeated,'omitted_sites':sum(self.counts.values())-len(self.sites),
                 'limitations':['Static heuristic call sites only; not document reads, billing, network requests, query cardinality or runtime execution counts.',
-                'Direct route attribution only; shared modules, aliases, dynamic calls and wrappers may be missed. Nearby markers do not establish control flow or actual optimization.',
+                'Import reachability includes explicit root TypeScript/JavaScript aliases; inherited configs, dynamic calls and wrappers may be missed. Nearby markers do not establish control flow or actual optimization.',
                 'File scope labels use path conventions; application_or_unknown does not prove deployment. Exact repeated expressions may be legitimate distinct calls. No database connection, credentials, raw source strings or provider pricing.']}

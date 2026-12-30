@@ -16,7 +16,7 @@ def write_deep_reports(out,inv,summary,detailed,scenarios):
     http=[r for r in ops.get('sites',[]) if r['provider']=='http']
     (out/'operations.json').write_text(json.dumps(ops,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     data={'operation_counts':ops.get('counts_by_scope',{}).get('application_or_unknown',{}),'all_operation_counts':ops.get('counts',{}),'hotspots':ops.get('files',[])[:15],
-          'signals':ops.get('signals',{}),'repeated':ops.get('repeated_expression_candidates',[])[:20],
+          'route_graph':ops.get('route_operation_candidates',{}),'signals':ops.get('signals',{}),'repeated':ops.get('repeated_expression_candidates',[])[:20],
           'scenarios':scenarios,'plan':plans,'results':results,'findings':detailed,'coverage':summary.get('inspection_coverage',{}),'database_applicable':summary.get('project_scope',{}).get('database_status')!='NOT_APPLICABLE'}
     (out/'workload.json').write_text(json.dumps({'scenarios':scenarios,'basis':'Explicit user/agent supplied assumptions, never inferred from call sites. 30-day model; not a billing forecast.'},indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     lines=['# Database and network operation intelligence','','**Static call sites — not document reads, billed writes, requests, or runtime measurements.**',
@@ -29,6 +29,11 @@ def write_deep_reports(out,inv,summary,detailed,scenarios):
     lines+=['','## Review hotspots','Files ordered by candidate operation count; route associations are direct file matches only.',
             '| File | Scope | Operation counts | Direct route patterns |','|---|---|---|---|']
     lines.extend('| '+md(r['path'])+' | '+md(r['scope'])+' | '+md(', '.join(f'{k}: {v}' for k,v in sorted(r['counts'].items())))+' | '+md(', '.join(r['direct_route_patterns']) or 'Shared / unresolved')+' |' for r in data['hotspots'])
+    graph=data['route_graph']
+    lines+=['','## Route-level import reachability',md(graph.get('basis','Not available in this engine version.')), '| Route | Direct sites | Reachable sites | Files | Unresolved edges | Truncated |','|---|---:|---:|---:|---:|---|']
+    for r in sorted(graph.get('routes',[]),key=lambda x:-sum(x['reachable_counts'].values()))[:50]:
+        lines.append(f"| {md(r.get('method') or 'PAGE')} {md(r['pattern'])} | {sum(r['direct_counts'].values())} | {sum(r['reachable_counts'].values())} | {r['reachable_files']} | {r['unresolved_edges']} | {r['truncated']} |")
+    lines.append('Full route graph and top reachable operation modules in operations.json.')
     lines+=['','## Optimization review queue','| Signal | Count | Review action |','|---|---:|---|']
     actions={'near_loop':'Check batching, fan-out and per-item queries.','no_nearby_bound_marker':'Review cardinality, pagination and index usage; document reads are not necessarily unbounded.','near_cache_marker':'Verify cache key, TTL, invalidation, hit ratio and tenant isolation.','review_listener_cleanup':'Check unsubscribe, duplicated listeners and reconnect reads.','no_nearby_timeout_marker':'Check deadlines, retries and cancellation at the actual request boundary.'}
     lines.extend(f'| {md(k)} | {v} | {actions.get(k,"Review context")} |' for k,v in sorted(data['signals'].items()))

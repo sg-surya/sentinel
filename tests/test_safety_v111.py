@@ -60,6 +60,6 @@ class SafetyTests(unittest.TestCase):
         a['run_id']=self.run_dir.name
         a['version']='1.1.0-rc.1';self.save(a)
         self.assertIn('different run',self.report(code=2).stderr)
-        a['version']='1.2.0-rc.1';self.save(a)
+        a['version']=json.loads((self.run_dir/'inventory.json').read_text())['engine_version'];self.save(a)
         (self.run_dir/'inspections.jsonl').write_bytes((old/'inspections.jsonl').read_bytes())
         self.assertIn('missing current-run',self.report(code=2).stderr)

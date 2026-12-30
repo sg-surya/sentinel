@@ -34,3 +34,5 @@ description: Execute the SENTINEL production-readiness audit whenever the user i
 6. **Deliver.** Return verdict, health and coverage separately, 3–5 top fixes in plain language with concrete evidence, what was and was not tested, and exact dashboard/report paths. Do not dump raw JSON or internal commands unless requested. Do not imply successful deployment, full security coverage or automatic repairs.
 
 Continue until the best permitted audit is finished. Missing runtime permission must not block a useful static report. Ask for a separate authorization only for additional runtime or remediation work that needs it.
+
+For repeat audits, preserve every earlier run. Use the bounded import-reachability graph to find shared database/network modules, and the generated comparison report to explain changes. Never infer runtime savings from a static graph or compare incompatible score denominators.

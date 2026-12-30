@@ -1,6 +1,7 @@
 """Static discovery. No project code is executed; all results are candidates."""
 import re
 from pathlib import PurePosixPath
+import posixpath
 from urllib.parse import urlsplit
 from collections import Counter, defaultdict
 import hashlib
@@ -65,13 +66,45 @@ def next_route(path):
         return kind,pattern
     return None
 
-def resolve_import(path,spec,paths):
-    if not spec.startswith('.'): return None
-    import posixpath
-    base=posixpath.normpath(posixpath.join(posixpath.dirname(path),spec))
-    if base.startswith('../') or base=='..': return None
-    candidates=[base]+[base+x for x in sorted(JS)]+[base+'/index'+x for x in sorted(JS)]
-    return next((x for x in candidates if x in paths),None)
+def config_aliases(config):
+    """Strict JSON root config only. Never read external configs or expand outside root."""
+    if not isinstance(config,dict): return []
+    opts=config.get('compilerOptions',{})
+    if not isinstance(opts,dict):return []
+    base=opts.get('baseUrl','.')
+    if not isinstance(base,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',base) or base.startswith('/') or '..' in base.split('/'):return []
+    mappings=opts.get('paths',{})
+    if not isinstance(mappings,dict):return []
+    result=[]
+    for key,targets in list(mappings.items())[:200]:
+        if not isinstance(key,str) or not re.fullmatch(r'[A-Za-z0-9@_./*-]{1,200}',key) or key.startswith(('.','/')) or key.count('*')>1 or not isinstance(targets,list):continue
+        safe=[]
+        for target in targets[:20]:
+            if isinstance(target,str) and re.fullmatch(r'[A-Za-z0-9_./*-]{1,200}',target) and not target.startswith('/') and '..' not in target.split('/') and target.count('*')==key.count('*'):
+                safe.append(posixpath.join(base,target))
+        if safe:result.append((key,safe))
+    return sorted(result,key=lambda r:('*' in r[0],-len(r[0].split('*')[0]),r[0]))
+
+def alias_targets(spec,aliases):
+    for key,targets in aliases:
+        m=re.fullmatch(re.escape(key).replace(r'\*','(.*)'),spec)
+        if m:
+            value=m.group(1) if m.groups() else ''
+            if '..' in value.split('/') or value.startswith('/'):return []
+            return [t.replace('*',value) for t in targets]
+    return None
+
+def resolve_import(path,spec,paths,aliases=()):
+    bases=[posixpath.join(posixpath.dirname(path),spec)] if spec.startswith('.') else alias_targets(spec,aliases) or []
+    for base in bases:
+        base=posixpath.normpath(base)
+        if base.startswith(('../','/')) or base=='..':continue
+        candidates=[base]+[base+x for x in sorted(JS)]+[base+'/index'+x for x in sorted(JS)]
+        if base.endswith(('.js','.mjs','.cjs')):
+            candidates += [base.rsplit('.',1)[0]+ext for ext in ('.ts','.tsx')]
+        result=next((x for x in candidates if x in paths),None)
+        if result:return result
+    return None
 
 class Discovery:
     def __init__(self):
@@ -83,7 +116,7 @@ class Discovery:
         self.sources.add(path)
         if suffix in JS:
             s=uncomment(src)
-            for m in re.finditer(r"""\b(?:import|export)\s+(?:[^;\n]*?\s+from\s*)?['"]([^'"\n]+)['"]|\b(?:require|import)\s*\(\s*['"]([^'"\n]+)['"]""",s):
+            for m in re.finditer(r"""\b(?:import|export)\s+(?:[^;\n]{0,1000}?\s+from\s*|\{[^}]{0,4000}\}\s+from\s*)?['"]([^'"\n]+)['"]|\b(?:require|import)\s*\(\s*['"]([^'"\n]+)['"]""",s):
                 spec=m.group(1) or m.group(2)
                 if re.fullmatch(r'[A-Za-z0-9@_./-]{1,200}',spec):
                     self.imports.append(row(path,s,m,specifier=spec))
@@ -137,7 +170,7 @@ class Discovery:
             if suffix=='.rules':
                 for m in re.finditer(r'(?m)\bmatch\s+(/[\w/{}/=*.-]+)\s*\{',s):
                     self.policies.append(row(path,s,m,pattern=m.group(1),kind='firestore-rule-scope'))
-    def finalize(self,dependencies):
+    def finalize(self,dependencies,aliases=()):
         if 'next' in dependencies:
             # Cookie options such as path: '/' in Next route handlers are not pages.
             next_api_files={r['path'] for r in self.framework_routes if r['kind']=='endpoint'}
@@ -153,9 +186,9 @@ class Discovery:
         imports=[]; usage=defaultdict(set)
         for r in self.imports:
             spec=r['specifier']
-            if spec.startswith('.'):
-                resolved=resolve_import(r['path'],spec,self.sources)
-                imports.append({**r,'target':resolved,'resolution':'resolved' if resolved else 'unresolved'})
+            if spec.startswith('.') or alias_targets(spec,aliases) is not None:
+                resolved=resolve_import(r['path'],spec,self.sources,aliases)
+                imports.append({**r,'target':resolved,'import_kind':'relative' if spec.startswith('.') else 'alias','resolution':'resolved' if resolved else 'unresolved'})
             else:
                 usage[package_root(spec)].add(r['path'])
         integrations=[]

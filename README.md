@@ -9,7 +9,7 @@
 Turn a full-stack web application into a structured, evidence-based production-readiness audit — before you deploy.
 
 [![Tests](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml/badge.svg)](https://github.com/sg-surya/sentinel/actions/workflows/tests.yml)
-[![Version: 1.2.0-rc.1](https://img.shields.io/badge/version-1.2.0--rc.1-2563eb)](RELEASE_STATUS.md)
+[![Version: 1.3.0-rc.1](https://img.shields.io/badge/version-1.3.0--rc.1-2563eb)](RELEASE_STATUS.md)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB)](#quick-start)
 [![Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-0d9488)](https://agentskills.io/)
 
@@ -33,7 +33,7 @@ SENTINEL is a portable [Agent Skill](https://agentskills.io/) that guides your c
 - **Preserve your code:** diagnosis is the default; no automatic code changes, deployments or dependency installation.
 
 > [!IMPORTANT]
-> SENTINEL is a **release candidate (v1.2.0-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects. New audits require current-run source inspection receipts for source-based claims. Credential triage is scanner-only and browser review is restricted to authorized synthetic local fixtures. Redaction is heuristic, and the independent skills.sh/Snyk reassessment is pending.
+> SENTINEL is a **release candidate (v1.3.0-rc.1)**, not a production safety certification or an autonomous penetration-testing tool. The agent reviews the inventory, gathers permitted evidence and completes the assessment. Static candidates alone are not confirmed defects. New audits require current-run source inspection receipts for source-based claims. Credential triage is scanner-only and browser review is restricted to authorized synthetic local fixtures. Redaction is heuristic, and the independent skills.sh/Snyk reassessment is pending.
 
 ## Quick start
 
@@ -299,7 +299,9 @@ For bug reports, include the host version, project stack, sanitized reproduction
 
 ## Release and licensing
 
-Current release candidate: **v1.2.0-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
+Route-level operation intelligence now traces explicit root TypeScript/JavaScript path aliases and bounded transitive imports. Reachable call sites are not executed calls or billing measurements. Prior completed runs are preserved and automatically compared; cross-engine score deltas are withheld.
+
+Current release candidate: **v1.3.0-rc.1** on the main branch. Real-world application validation and complete cross-host activation remain stable-release gates. The repository is public; an explicit redistribution license has not yet been selected.
 
 ---
 

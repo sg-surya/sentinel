@@ -41,3 +41,7 @@ When supplied by the user, basis USER_SUPPLIED_MEASUREMENT also needs a sanitize
 - Explain confirmed risks with evidence and specific repair targets; include suspected signals and what would confirm them.
 - Supply the operation intelligence, workload (or honest not-verified status), execution and risk-register reports. Confirm no source files modified.
 - Keep the final chat summary concise: verdict, evidence coverage, top fixes, exact dashboard location; the dashboard and Markdown contain depth.
+
+## Route reachability and history
+
+Read deep_operations.route_operation_candidates. Inspect shared operation modules for critical journeys; prioritize indirect hotspots. Counts are unique lexical call sites per reachable file, not execution traces. Do not sum across routes. Aliases use explicit root strict-JSON paths; inherited configs and dynamic imports may be missed. Review unresolved edges and truncated graphs. Compare prior completed run using reports/15-comparison.md when present. Never treat analyzer-version differences, missing evidence, or static counts as fixes or runtime savings. Keep all historical runs intact.

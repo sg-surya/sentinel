@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v1.2.0-rc.1: local inventory and evidence-linked report generator."""
+"""SENTINEL v1.3.0-rc.1: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import sys
 import uuid
-from discovery import Discovery
+from discovery import Discovery, config_aliases
 from quality import Quality
 from database import Database
 from security import Security
@@ -24,7 +24,7 @@ from deep_audit import DeepAudit
 from workload import calculate
 from execution import plan, run_script
 
-ENGINE_VERSION = "1.2.0-rc.1"
+ENGINE_VERSION = "1.3.0-rc.1"
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode','.agents','.claude','.cursor','.opencode','.windsurf','.gemini'}
@@ -45,7 +45,7 @@ def fingerprint_and_inventory(root):
     counts=collections.Counter()
     dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security(); web=WebSignals(); features=Features(); deep=DeepAudit()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
-    locks=[]; configs=[]; asset_count=0
+    locks=[]; configs=[]; asset_count=0; alias_configs={}
     for base, dirs, names in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(base)/d).is_symlink() and not re.fullmatch(r'brag-output(?:-\d{4}-\d{2}-\d{2}-\d{6})?',d))
         for name in sorted(names):
@@ -69,6 +69,9 @@ def fingerprint_and_inventory(root):
             if name in {'package-lock.json','pnpm-lock.yaml','yarn.lock','bun.lock','bun.lockb','poetry.lock','uv.lock'}: locks.append(rel)
             if re.fullmatch(r'(?:vite|next|nuxt|tailwind|postcss|eslint|vitest|playwright)\.config\..+|tsconfig.*\.json|Dockerfile(?:\..+)?|docker-compose.*\.ya?ml|vercel\.json|firebase\.json|netlify\.toml',name) or rel.startswith('.github/workflows/'): configs.append(rel)
             if p.suffix.lower() in {'.png','.jpg','.jpeg','.svg','.webp','.gif','.woff','.woff2','.ico','.avif'}: asset_count+=1
+            if rel in {'tsconfig.json','jsconfig.json'}:
+                try: alias_configs[rel]=config_aliases(json.loads(raw))
+                except (ValueError,TypeError): pass
             if p.suffix not in SOURCE and name!='package.json': continue
             try: src=raw.decode('utf-8')
             except UnicodeDecodeError: skipped.append(rel); continue
@@ -95,7 +98,7 @@ def fingerprint_and_inventory(root):
                     manager=manager.split('@',1)[0] if isinstance(manager,str) else ''
                     manifests.append({'path':rel,'package_manager':manager if manager in {'npm','pnpm','yarn','bun'} else 'unknown','scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
-    details=scanner.finalize(dep)
+    details=scanner.finalize(dep,alias_configs.get("tsconfig.json",alias_configs.get("jsconfig.json",[])))
     inv={'schema_version':'1.0.0-rc.1','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
@@ -169,8 +172,8 @@ def report(root,run):
     for name in ['inventory.json','assessment.json']:
         if (folder/name).is_symlink(): raise ValueError('Refusing symlink input')
     inv=load(folder/'inventory.json'); a=load(folder/'assessment.json')
-    fresh=inv.get('engine_version') in {'1.1.1-rc.1',ENGINE_VERSION}
-    deep_run=inv.get('engine_version')==ENGINE_VERSION
+    fresh=inv.get('engine_version') in {'1.1.1-rc.1','1.2.0-rc.1',ENGINE_VERSION}
+    deep_run=inv.get('engine_version') in {'1.2.0-rc.1',ENGINE_VERSION}
     if fresh and (inv.get('run_id')!=run or a.get('run_id')!=run or a.get('version')!=inv.get('engine_version')):
         raise ValueError('Assessment belongs to a different run; initialize and inspect again')
     receipt_path=folder/'inspections.jsonl'
@@ -430,7 +433,7 @@ def report(root,run):
     vals=[s['score'] for s in scores if s['score'] is not None]
     overall=round(sum(vals)/len(vals),1) if vals else None
     coverage=round(100*assessed_total/applicable_total,1) if applicable_total else None
-    summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
+    summary={'engine_version':inv.get('engine_version'),'run_id':run,'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
              'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'project_scope':{'project_type':scope.get('project_type',project_profile['project_type']),'database_status':scope_status,'database_reason':scope.get('database_reason','')},'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint'],'inspection_coverage':inspection_coverage,'verification_results':executions,'source_inspection_receipts':sum(isinstance(r,dict) and r.get('run_id')==run for r in receipts)}
     write(out/'scores.json',summary)
     write(out/'findings.json',{'schema_version':ENGINE_VERSION,'fingerprint':inv['fingerprint'],'checks':check_rows,'detailed_findings':detailed})
@@ -440,6 +443,8 @@ def report(root,run):
     (reports/'10-recommendations.md').write_text('# Recommendations\n\n'+('No confirmed issues recorded. This does not prove absence of defects.' if not issues else '\n\n'.join(f"## {r['id']} — {r['severity']}\n{r['recommendation']}\n\nImpact: {r['impact']}\n\nVerify: {r['verification']}" for r in issues)),encoding='utf-8')
     from deep_report import write_deep_reports
     deep_data=write_deep_reports(out,inv,summary,detailed,scenarios)
+    from comparison import compare
+    deep_data["comparison"]=compare(out,inv,summary,check_rows)
     render_dashboard(out,inv,a,summary,check_rows,issues,deep_data)
     progress(folder,'complete','Dashboard and concise engineering reports generated')
     print(out)

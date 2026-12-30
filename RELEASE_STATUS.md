@@ -1,3 +1,7 @@
+# 1.3.0-rc.1 — Route intelligence
+
+Release candidate. Root JSON alias resolution, bounded route import graph and historical comparison are implemented. Real-world targeted validation uses a partial authorized snapshot; not a full application runtime audit. No claim of live database savings or full host compatibility. Independent security reassessment pending.
+
 # SENTINEL release candidates — engineering report
 
 ## 1.2.0-rc.1 deep audit update

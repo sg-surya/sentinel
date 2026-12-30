@@ -1,3 +1,11 @@
+# 1.3.0-rc.1 — Route intelligence and audit history
+
+- Resolve explicit root JSON TypeScript/JavaScript path aliases and multiline named imports.
+- Trace bounded transitive route operation exposure, deduplicating modules per route.
+- Restrict repeated-call signals to read/listener/request expressions with full chain targets.
+- Compare prior completed runs without modifying them; suppress incompatible score deltas.
+- Add route reachability and audit-history panels to the reusable dashboard.
+
 # Changelog
 
 ## 1.2.0-rc.1 — 2026-12-30

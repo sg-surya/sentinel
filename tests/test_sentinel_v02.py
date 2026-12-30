@@ -46,7 +46,7 @@ const name = import.meta.env.VITE_PUBLIC_URL;
         self.assertEqual({r['pattern'] for r in inv['route_candidates']},{'/dashboard','settings'})
         self.assertEqual({r['method'] for r in inv['endpoint_candidates']},{'GET','POST'})
         self.assertIn('Dashboard',{c['name'] for c in inv['component_candidates']})
-        self.assertIn({'path':'src/App.tsx','line':2,'specifier':'./Dashboard','target':'src/Dashboard.tsx','resolution':'resolved'},inv['local_import_edges'])
+        self.assertIn({'path':'src/App.tsx','line':2,'specifier':'./Dashboard','target':'src/Dashboard.tsx','import_kind':'relative','resolution':'resolved'},inv['local_import_edges'])
         self.assertEqual({x['target'] for x in inv['http_request_candidates']},{'service.example','/api/users'})
         self.assertEqual({e['name'] for e in inv['entity_candidates']},{'users','profiles'})
         self.assertEqual(len(inv['foreign_key_candidates']),1)
