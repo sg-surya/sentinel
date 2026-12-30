@@ -7,7 +7,7 @@ Read the [Agent Skills format](https://agentskills.io/home).
 | Host | Project skill directory | Explicit activation | Validation |
 |---|---|---|---|
 | Claude Code | .claude/skills/sentinel | /sentinel | Documented layout; host execution not verified |
-| Codex | .agents/skills/sentinel | $sentinel (or skill selection) | Documented layout; host execution not verified |
+| Codex | .agents/skills/sentinel | $sentinel (or skill selection) | Documented layout; CLI attempt blocked by read-only state initialization |
 | Antigravity | .agents/skills/sentinel | /sentinel | Documented layout; host execution not verified |
 
 References: [Claude Code](https://code.claude.com/docs/en/skills),

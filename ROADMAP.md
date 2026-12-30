@@ -9,6 +9,7 @@
 - [x] 0.7 — Feature integrity and API intelligence
 - [x] 0.8 — Reporting and benchmark improvements
 - [x] 0.9 — Portable installation and stricter release gate
-- [ ] 1.0 — Cross-host validation and public release readiness
+- [x] 1.0 RC — Paired synthetic benchmarks and release-gate regressions
+- [ ] 1.0 stable — Actual host activation evals and representative real-app validation
 
 Each milestone must have tests, limitations, and a changelog entry. Do not publish a stable release or claim superiority without measured comparative evidence.

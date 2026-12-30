@@ -9,3 +9,7 @@ Evidence: use project-root-relative location and optional line; cite inspected s
 Status: PASS = sufficient evidence for check; FAIL = confirmed deficiency; PARTIAL = some required conditions met with evidence, others incomplete; NOT_VERIFIED = no sufficient evidence; BLOCKED = access/tool/safety prevents checking; NOT_APPLICABLE = justified non-applicability. Never convert a missing tool into PASS. Each check has equal weight inside its domain. Score = (PASS + 0.5*PARTIAL)/(PASS+FAIL+PARTIAL) * 100; coverage = assessed / applicable * 100; absent assessment -> no score. This is a diagnostic heuristic, not certification. Overall index is mean of scored domain scores, with unscored domains and coverage shown. NO-GO for mandatory FAIL or confirmed critical FAIL; otherwise INCONCLUSIVE for mandatory unknowns/partial/blocked, then REVIEW REQUIRED for remaining failures/partial/unknowns, then GO candidate for configured checks only. Not a deployment authorization. Critical risks remain visible.
 
 Only write reports under the run directory. Keep private audit outputs out of commits; do not modify .gitignore without permission. Review source fingerprint before final report; repeat discovery if stale. Do not leave servers running. Explain that evidence validation checks format, not whether agent actually executed a claimed test.
+
+For GO CANDIDATE, also require reconciled discovery and no unresolved route or
+feature journey coverage. Cite evidence objects with nonempty method and reference.
+A justified NOT_APPLICABLE is not a shortcut to bypass runtime testing.

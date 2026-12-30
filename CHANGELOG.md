@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.1 — 2026-12-30
+- Add paired synthetic inventory oracle, source preservation and verdict regressions; validate structured route/feature evidence.
+- Release candidate: stable cross-host validation remains pending.
+
 ## 0.9.0 — 2026-12-30
 - Add project-scoped installer, manifest/link checks and host compatibility documentation; unresolved discovery blocks GO CANDIDATE.
 

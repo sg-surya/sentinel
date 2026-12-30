@@ -67,7 +67,7 @@ class Database:
                 self.add('models',location(path,src,m,name=m.group(1),fields=fields,index_marker='@@index' in m.group(2),unique_marker='@@unique' in m.group(2)))
         elif ext in JS:
             s=uncomment(src)
-            for m in re.finditer(r'\b(findMany|findUnique|findFirst|select|onSnapshot|getDocs|runTransaction|writeBatch|transaction|\$transaction)\s*\(',s):
+            for m in re.finditer(r'(?<![\w$])(findMany|findUnique|findFirst|select|onSnapshot|getDocs|runTransaction|writeBatch|transaction|\$transaction)\s*\(',s):
                 name=m.group(1)
                 tail=s[m.start():min(len(s),m.start()+600)]
                 kind='transaction-or-batch' if name in {'runTransaction','writeBatch','transaction','$transaction'} else 'query-or-listener'

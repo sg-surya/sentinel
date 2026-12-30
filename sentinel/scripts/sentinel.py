@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.9: local inventory and evidence-linked report generator."""
+"""SENTINEL v1.0.0-rc.1: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -85,7 +85,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.9.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'1.0.0-rc.1','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -119,7 +119,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.9.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'1.0.0-rc.1','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[{'candidate_id':r['candidate_id'],'pattern':r.get('pattern',''),'expected_behavior':'','observed_behavior':'','status':'NOT_VERIFIED','evidence':[]} for r in inv.get('coverage_candidates',[]) if r.get('kind')=='page'],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -129,6 +129,12 @@ def esc(value):
 
 def md(value):
     return str(value).replace('|','\\|').replace('\n',' ')
+
+def valid_evidence(items):
+    return isinstance(items,list) and bool(items) and all(
+        isinstance(ev,dict) and isinstance(ev.get('method'),str) and ev['method'].strip()
+        and isinstance(ev.get('reference'),str) and ev['reference'].strip()
+        for ev in items)
 
 def report(root,run):
     if not re.fullmatch(r'\d{8}T\d{6}Z-[0-9a-f]{8}',run): raise ValueError('Invalid run id')
@@ -147,9 +153,8 @@ def report(root,run):
         if status in {'PASS','FAIL','PARTIAL'}:
             if not c.get('observation','').strip() or not c.get('evidence'):
                 raise ValueError('Missing observation/evidence: '+cid)
-            for ev in c['evidence']:
-                if not isinstance(ev,dict) or not ev.get('method') or not ev.get('reference'):
-                    raise ValueError('Evidence must include method and reference: '+cid)
+            if not valid_evidence(c['evidence']):
+                raise ValueError('Evidence must include method and reference: '+cid)
         if status in {'NOT_APPLICABLE','BLOCKED'} and not c.get('observation','').strip():
             raise ValueError('Justification required: '+cid)
         if status in {'FAIL','PARTIAL'} and (not c.get('recommendation','').strip() or not c.get('impact','').strip()):
@@ -168,11 +173,19 @@ def report(root,run):
             for key in ('static_status','runtime_status'):
                 status=r.get(key,'NOT_VERIFIED')
                 if status not in STATUS: raise ValueError('Invalid route coverage status')
-                if status in {'PASS','FAIL','PARTIAL'} and not r.get('evidence'):
-                    raise ValueError('Route coverage status requires evidence: '+str(cid))
+                if status in {'PASS','FAIL','PARTIAL'} and not valid_evidence(r.get('evidence')):
+                    raise ValueError('Route coverage status requires structured evidence: '+str(cid))
                 if status in {'NOT_APPLICABLE','BLOCKED'} and not r.get('reason','').strip():
                     raise ValueError('Route coverage status requires reason: '+str(cid))
         if expected_routes-seen_routes: raise ValueError('Missing coverage candidates; retain and mark false positives NOT_APPLICABLE')
+    features=a.get('feature_matrix',[])
+    for row in features:
+        status=row.get('status','NOT_VERIFIED')
+        if status not in STATUS: raise ValueError('Invalid feature status')
+        if status in {'PASS','FAIL','PARTIAL'} and not valid_evidence(row.get('evidence')):
+            raise ValueError('Feature status requires structured evidence')
+        if status in {'NOT_APPLICABLE','BLOCKED'} and not row.get('reason','').strip():
+            raise ValueError('Feature status requires reason')
     def coverage_metric(key):
         applicable=[r for r in coverage_rows if r.get(key,'NOT_VERIFIED')!='NOT_APPLICABLE']
         assessed=sum(r.get(key) in {'PASS','FAIL','PARTIAL'} for r in applicable)
@@ -237,6 +250,8 @@ def report(root,run):
     if not a.get('discovery_summary','').strip(): discovery_gaps.append('Discovery has not been reconciled')
     if any(r.get(k,'NOT_VERIFIED') in {'NOT_VERIFIED','BLOCKED','PARTIAL','FAIL'} for r in coverage_rows for k in ('static_status','runtime_status')):
         discovery_gaps.append('Unresolved route or endpoint coverage')
+    if any(r.get('status','NOT_VERIFIED') not in {'PASS','NOT_APPLICABLE'} for r in features):
+        discovery_gaps.append('Unresolved feature journey evidence')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or discovery_gaps or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
     overall=round(sum(vals)/len(vals),1) if vals else None
@@ -244,7 +259,7 @@ def report(root,run):
     summary={'verdict':verdict,'overall':overall,'coverage':coverage,'domains':scores,'blockers':blocker,
              'mandatory_gaps':mandatory_gap,'discovery_gaps':discovery_gaps,'unknown_checks':unknown_total,'route_coverage':route_coverage,'limitations':a.get('limitations',[]),'fingerprint':inv['fingerprint']}
     write(out/'scores.json',summary)
-    write(out/'findings.json',{'schema_version':'0.9.0','fingerprint':inv['fingerprint'],'checks':check_rows})
+    write(out/'findings.json',{'schema_version':'1.0.0-rc.1','fingerprint':inv['fingerprint'],'checks':check_rows})
     (reports/'09-executive-summary.md').write_text('# Executive summary\n\n'+f'**{verdict}**\n\nHealth index: {overall} · Coverage: {coverage}%\n\nScores are diagnostic, not a production guarantee. Evidence content is not independently verified by this script.\n\n'+
       '\n'.join(f"- {s['domain']}: {s['score']} / 100 ({s['assessed']}/{s['applicable']} assessed)" for s in scores)+'\n\nBlockers: '+', '.join(blocker)+'\nMandatory gaps: '+', '.join(mandatory_gap)+'\nDiscovery gaps: '+', '.join(discovery_gaps)+'\n\nLimitations:\n'+ '\n'.join('- '+x for x in a.get('limitations',[])),encoding='utf-8')
     issues.sort(key=lambda r:['critical','high','medium','low','info'].index(r['severity']))
@@ -299,7 +314,11 @@ def main():
     try:
         if args.action=='init': init(root)
         elif args.action=='report': report(root,args.run)
-        else: print(json.dumps(probe(args.url,args.executable),indent=2))
+        else:
+            try: print(json.dumps(probe(args.url,args.executable),indent=2))
+            except Exception:
+                print('SENTINEL: browser probe failed; check authorized URL, Playwright and Chromium availability. Runtime NOT_VERIFIED.',file=sys.stderr)
+                return 2
     except (ValueError,OSError,KeyError,TypeError,ImportError,RuntimeError) as e:
         print('SENTINEL:',e,file=sys.stderr);return 2
     return 0
