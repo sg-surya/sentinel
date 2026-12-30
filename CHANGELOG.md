@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — 2026-12-30
+- Add static database schema, constraints, query, migrations and RLS candidates with report evidence.
+- Fix CI matrix for Ubuntu Python 3.9 availability.
+
 ## 0.3.0 — 2026-12-30
 - Added bounded exact duplicate-window detection and lower-bound duplicated-line metrics.
 - Added iterative circular-import graph analysis, large-file candidates, dependency import gaps, and unresolved import counts.

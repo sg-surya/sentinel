@@ -3,7 +3,7 @@
 - [x] 0.1 — Diagnostic foundation
 - [x] 0.2 — Deep static discovery
 - [x] 0.3 — Code quality and architecture metrics
-- [ ] 0.4 — Database engineering evidence
+- [x] 0.4 — Database engineering evidence
 - [ ] 0.5 — Security and identity audit
 - [ ] 0.6 — Browser, UX and performance verification
 - [ ] 0.7 — Feature integrity and API intelligence

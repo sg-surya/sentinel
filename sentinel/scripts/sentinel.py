@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.3: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.4: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -13,6 +13,7 @@ import sys
 import uuid
 from discovery import Discovery
 from quality import Quality
+from database import Database
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode'}
@@ -31,7 +32,7 @@ def write(path, obj):
 def fingerprint_and_inventory(root):
     digest=hashlib.sha256()
     counts=collections.Counter()
-    dep=set(); scanner=Discovery(); quality=Quality()
+    dep=set(); scanner=Discovery(); quality=Quality(); database=Database()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
@@ -65,6 +66,7 @@ def fingerprint_and_inventory(root):
                 files.append({'path':rel,'lines':count})
                 scanner.inspect(rel,src)
                 quality.inspect(rel,src)
+                database.inspect(rel,src)
             if name=='package.json':
                 try:
                     m=json.loads(src)
@@ -77,7 +79,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.3.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.4.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -86,6 +88,7 @@ def fingerprint_and_inventory(root):
          **details}
     inv['candidate_counts']={k:len(inv[k]) for k in ['route_candidates','endpoint_candidates','entity_candidates','component_candidates','http_request_candidates','local_import_edges','integration_details','test_file_candidates']}
     inv['quality_candidates']=quality.finalize(inv,scanner.imports)
+    inv['database_candidates']=database.finalize(inv)
     return inv
 
 def safe_dir(root, run=None, create=False):
@@ -107,7 +110,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.3.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.4.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -145,7 +148,7 @@ def report(root,run):
         records[cid]=c
     if set(records)!=expected: raise ValueError('Missing checks')
     coverage_rows=a.get('coverage_map',[])
-    if inv.get('schema_version') in {'0.2.0','0.3.0'}:
+    if 'coverage_candidates' in inv:
         expected_routes={r['candidate_id'] for r in inv.get('coverage_candidates',[])}
         seen_routes=set()
         for r in coverage_rows:
@@ -210,6 +213,8 @@ def report(root,run):
                           '| Metric | Value |','|---|---:|'])
             lines.extend(f"| {md(k.replace('_',' '))} | {md(v)} |" for k,v in q['metrics'].items())
             lines.extend(['','## Candidate evidence','~~~json',json.dumps(q,indent=2,ensure_ascii=False),'~~~'])
+        if d['id']=='database-engineering' and inv.get('database_candidates'):
+            lines.extend(['','## Static database evidence candidates','~~~json',json.dumps(inv['database_candidates'],indent=2,ensure_ascii=False),'~~~'])
         (reports/f"{idx:02}-{d['id']}.md").write_text('\n'.join(lines)+'\n',encoding='utf-8')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
