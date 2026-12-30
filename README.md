@@ -1,1 +1,31 @@
-# sentinel
+# SENTINEL
+
+A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. The first milestone is diagnosis, not automated repair.
+
+## Quick start
+
+Prerequisite: Python 3.9+ for the deterministic scripts. No third-party Python packages are required.
+
+Copy the **sentinel/** skill folder into the discovery directory of the applicable agent (check your installed host version):
+- Claude Code: project `.claude/skills/`
+- Codex and Antigravity: project `.agents/skills/`
+
+Invoke SENTINEL explicitly (for example, `/sentinel` where supported, or ask your agent to use the SENTINEL skill). The skill guides the agent; it is not an independent AI model or security sandbox.
+
+Standalone discovery:
+```sh
+python sentinel/scripts/sentinel.py init --root /path/to/project
+```
+Review the generated inventory and populate the assessment in the returned run directory. Render:
+```sh
+python sentinel/scripts/sentinel.py report --root /path/to/project --run RUN_ID
+```
+Open the resulting `dashboard.html`. Reports include eight domains plus discovery, summary and recommendations. Candidate counts are heuristic; scores exclude unverified checks and cannot override blockers. No application source changes in diagnostic mode. Do not commit private audit outputs.
+
+## Development
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+See [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md). Host-specific runtime compatibility and external scanner integrations remain unverified. No guarantee of production safety or certification.

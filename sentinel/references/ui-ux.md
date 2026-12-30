@@ -1,0 +1,2 @@
+# UI/UX and accessibility
+Use available authorized browser tooling for public and protected route coverage. Check representative desktop/tablet/mobile viewports (1440/768/375 pixels), navigation links, forms, loading/error/empty/success states, layout overflow, keyboard operation, visible focus, labels and contrast. Record actual browser/device, route, screenshot reference and console errors. Optional axe-core flags candidates, not full WCAG conformance. If runtime unavailable, explicitly label static review. Do not redesign during audit.

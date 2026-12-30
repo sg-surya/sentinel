@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.2.0 — 2026-12-30
+- Added heuristic framework route, endpoint, component, SDK, HTTP, schema and import graph discovery.
+- Added static/runtime route coverage candidates and dashboard discovery metrics.
+- Added synthetic Vite/Express and Next.js regression fixtures.
+- Preserved 32 diagnostic checks, evidence validation and independent release gate.
+
+## 0.1.0 — 2026-12-30
+- Initial portable Agent Skill with eight audit domains and 32 checks.
+- Added local inventory, assessment, Markdown reports and HTML dashboard.
+- Included missing-evidence and stale-source rejection.

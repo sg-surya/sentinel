@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.sentinel/
+.venv/
+.pytest_cache/
+.env
+.env.*
+node_modules/
+dist/
+build/

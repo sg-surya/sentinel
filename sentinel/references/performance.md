@@ -1,0 +1,2 @@
+# Performance and resource efficiency
+Inspect bundle composition, eager imports, images, duplicate network requests, caching, rendering hot paths, pagination and memory/resource leaks. Authorized local production build can provide bundle size; browser timing/Lighthouse is lab data, not p75 field data. Core Web Vitals targets: LCP 2.5s, INP 200ms, CLS 0.1 at p75 of actual visits; avoid substituting lab measurements for field metrics. No load tests unless approved with target, limits, abort conditions. Compare equivalent workloads and environments.

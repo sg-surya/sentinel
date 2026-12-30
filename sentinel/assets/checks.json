@@ -1,0 +1,213 @@
+{
+  "version": "0.1.0",
+  "domains": [
+    {
+      "id": "code-quality",
+      "title": "Code Quality & Architecture",
+      "checks": [
+        {
+          "id": "ARC-01",
+          "title": "Source structure and boundaries",
+          "mandatory": false
+        },
+        {
+          "id": "ARC-02",
+          "title": "Verified duplication and reuse",
+          "mandatory": false
+        },
+        {
+          "id": "ARC-03",
+          "title": "Types, lint and maintainability",
+          "mandatory": false
+        },
+        {
+          "id": "ARC-04",
+          "title": "Dead code and unused dependencies",
+          "mandatory": false
+        }
+      ]
+    },
+    {
+      "id": "database-engineering",
+      "title": "Database Engineering",
+      "checks": [
+        {
+          "id": "DAT-01",
+          "title": "Schema and integrity constraints",
+          "mandatory": true
+        },
+        {
+          "id": "DAT-02",
+          "title": "Query bounds and indexes",
+          "mandatory": false
+        },
+        {
+          "id": "DAT-03",
+          "title": "Transactions and concurrency",
+          "mandatory": true
+        },
+        {
+          "id": "DAT-04",
+          "title": "Migrations and recovery",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "security-audit",
+      "title": "Security & Authentication",
+      "checks": [
+        {
+          "id": "SEC-01",
+          "title": "Server-side authentication and authorization",
+          "mandatory": true
+        },
+        {
+          "id": "SEC-02",
+          "title": "Tenant and resource access isolation",
+          "mandatory": true
+        },
+        {
+          "id": "SEC-03",
+          "title": "Secrets and dependency risks",
+          "mandatory": true
+        },
+        {
+          "id": "SEC-04",
+          "title": "Input, session and request protections",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "ui-ux-audit",
+      "title": "UI/UX & Accessibility",
+      "checks": [
+        {
+          "id": "UX-01",
+          "title": "Responsive route coverage",
+          "mandatory": false
+        },
+        {
+          "id": "UX-02",
+          "title": "Navigation and forms",
+          "mandatory": false
+        },
+        {
+          "id": "UX-03",
+          "title": "Loading, error and empty states",
+          "mandatory": false
+        },
+        {
+          "id": "UX-04",
+          "title": "Keyboard and accessibility",
+          "mandatory": false
+        }
+      ]
+    },
+    {
+      "id": "performance-audit",
+      "title": "Performance & Resource Efficiency",
+      "checks": [
+        {
+          "id": "PRF-01",
+          "title": "Bundle and assets",
+          "mandatory": false
+        },
+        {
+          "id": "PRF-02",
+          "title": "Runtime browser measures",
+          "mandatory": false
+        },
+        {
+          "id": "PRF-03",
+          "title": "Network and caching",
+          "mandatory": false
+        },
+        {
+          "id": "PRF-04",
+          "title": "Resource and rendering patterns",
+          "mandatory": false
+        }
+      ]
+    },
+    {
+      "id": "functionality-audit",
+      "title": "Functionality & Feature Integrity",
+      "checks": [
+        {
+          "id": "AIF-01",
+          "title": "Critical journey contract",
+          "mandatory": true
+        },
+        {
+          "id": "AIF-02",
+          "title": "Persistence and readback",
+          "mandatory": true
+        },
+        {
+          "id": "AIF-03",
+          "title": "Negative and interruption paths",
+          "mandatory": true
+        },
+        {
+          "id": "AIF-04",
+          "title": "Mocks, placeholders and false success",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "api-ai-cost-audit",
+      "title": "API, AI Integration & Cost",
+      "checks": [
+        {
+          "id": "API-01",
+          "title": "API contracts and validation",
+          "mandatory": true
+        },
+        {
+          "id": "API-02",
+          "title": "Timeouts, retries and limits",
+          "mandatory": false
+        },
+        {
+          "id": "API-03",
+          "title": "AI safeguards and response handling",
+          "mandatory": true
+        },
+        {
+          "id": "API-04",
+          "title": "Quota and cost drivers",
+          "mandatory": false
+        }
+      ]
+    },
+    {
+      "id": "production-readiness",
+      "title": "Deployment, Testing & Reliability",
+      "checks": [
+        {
+          "id": "OPS-01",
+          "title": "Production build and environment",
+          "mandatory": true
+        },
+        {
+          "id": "OPS-02",
+          "title": "Executed tests and regression evidence",
+          "mandatory": true
+        },
+        {
+          "id": "OPS-03",
+          "title": "Deployment and rollback evidence",
+          "mandatory": true
+        },
+        {
+          "id": "OPS-04",
+          "title": "Observability and recovery",
+          "mandatory": true
+        }
+      ]
+    }
+  ]
+}

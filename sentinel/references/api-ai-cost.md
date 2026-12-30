@@ -1,0 +1,2 @@
+# APIs, AI and cost
+Inventory internal endpoints, external hosts, SDKs, model names where non-sensitive, request sites, environment variable names only. Separate configured vs used vs runtime verified. Inspect timeout, retry, limits, idempotency and failure paths. For AI review prompt/data boundaries, model routing, response validation, token budgets and spend caps. Estimate cost only with verified prices and explicit workload units; otherwise provide formula and needed inputs. Avoid sending requests, invoking paid services or exposing keys without authorization.

@@ -1,0 +1,2 @@
+# Deployment, testing and reliability
+Inspect build scripts, lockfiles, CI, environment separation, deployment files, health checks, logging redaction, recovery, rollbacks and docs. Run trusted approved tests/build in isolated local environment; capture actual results with version and command. Do not install dependencies or deploy. Check failure/recovery, timeouts, duplicate events, migration compatibility and operational owner. Distinguish local pass from staging/production evidence. Never infer recovery readiness from existence of backup config.
