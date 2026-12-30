@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.2: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.3: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -12,6 +12,7 @@ import re
 import sys
 import uuid
 from discovery import Discovery
+from quality import Quality
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode'}
@@ -30,7 +31,7 @@ def write(path, obj):
 def fingerprint_and_inventory(root):
     digest=hashlib.sha256()
     counts=collections.Counter()
-    dep=set(); scanner=Discovery()
+    dep=set(); scanner=Discovery(); quality=Quality()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
@@ -63,6 +64,7 @@ def fingerprint_and_inventory(root):
                 count=len(src.splitlines()); loc+=count; counts[p.suffix]+=1
                 files.append({'path':rel,'lines':count})
                 scanner.inspect(rel,src)
+                quality.inspect(rel,src)
             if name=='package.json':
                 try:
                     m=json.loads(src)
@@ -75,7 +77,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.2.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.3.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -83,6 +85,7 @@ def fingerprint_and_inventory(root):
                         'Sensitive filename content excluded; runtime, environment values and external state not fingerprinted. Static candidate names are not independently verified.'],
          **details}
     inv['candidate_counts']={k:len(inv[k]) for k in ['route_candidates','endpoint_candidates','entity_candidates','component_candidates','http_request_candidates','local_import_edges','integration_details','test_file_candidates']}
+    inv['quality_candidates']=quality.finalize(inv,scanner.imports)
     return inv
 
 def safe_dir(root, run=None, create=False):
@@ -104,7 +107,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.2.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.3.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -142,7 +145,7 @@ def report(root,run):
         records[cid]=c
     if set(records)!=expected: raise ValueError('Missing checks')
     coverage_rows=a.get('coverage_map',[])
-    if inv.get('schema_version')=='0.2.0':
+    if inv.get('schema_version') in {'0.2.0','0.3.0'}:
         expected_routes={r['candidate_id'] for r in inv.get('coverage_candidates',[])}
         seen_routes=set()
         for r in coverage_rows:
@@ -201,6 +204,12 @@ def report(root,run):
         for r in rs:
             lines += ['', '## '+r['id'], 'Evidence: '+json.dumps(r['evidence'],ensure_ascii=False),
                       'Impact: '+r['impact'],'Recommendation: '+r['recommendation'],'Verification: '+r['verification']]
+        if d['id']=='code-quality' and inv.get('quality_candidates'):
+            q=inv['quality_candidates']
+            lines.extend(['','## Static quality metrics (candidates, not confirmed defects)',
+                          '| Metric | Value |','|---|---:|'])
+            lines.extend(f"| {md(k.replace('_',' '))} | {md(v)} |" for k,v in q['metrics'].items())
+            lines.extend(['','## Candidate evidence','~~~json',json.dumps(q,indent=2,ensure_ascii=False),'~~~'])
         (reports/f"{idx:02}-{d['id']}.md").write_text('\n'.join(lines)+'\n',encoding='utf-8')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
@@ -218,11 +227,13 @@ def report(root,run):
     avoid=''.join(f'<li>{esc(r["id"])} — {esc(r["severity"])}: {esc(r["observation"])}</li>' for r in issues)
     coverage_html=' · '.join(f'{esc(k.title())}: {v["assessed"]}/{v["total"]} assessed' for k,v in route_coverage.items())
     inventory_cards=''.join(f'<section><h2>{esc(k.replace("_"," ").title())}</h2><strong>{esc(v)}</strong><p>Static candidates</p></section>' for k,v in inv.get('candidate_counts',{}).items())
+    quality_metrics=inv.get('quality_candidates',{}).get('metrics',{})
+    quality_cards=''.join(f'<section><h2>{esc(k.replace("_"," ").title())}</h2><strong>{esc(v if v is not None else "N/A")}</strong><p>Static heuristic</p></section>' for k,v in quality_metrics.items())
     doc=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SENTINEL report</title>
 <style>body{{background:#0e141c;color:#e9eff5;font:16px system-ui;margin:0}}main{{max-width:1100px;margin:auto;padding:30px}}h1{{font-size:40px;margin:0}}h2{{font-size:18px}}p{{color:#bdc9d7}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}}section{{background:#18222f;border:1px solid #304050;border-radius:10px;padding:18px}}strong{{font-size:30px;color:#6ee7b7}}a{{color:#a5e7ff}}progress{{width:100%;accent-color:#6ee7b7}}li{{margin:8px 0}}</style><main>
 <h1>SENTINEL</h1><p>{esc(a["project"])} · Engineering diagnostic</p>
 <section><h2>{esc(verdict)}</h2><strong>{esc(overall if overall is not None else "Unscored")}</strong><p>Health index / 100 · Coverage {esc(coverage)}% · {len(blocker)} release blockers · {unknown_total} unassessed checks</p><p>Diagnostic only. Scores exclude unverified checks; they do not override release blockers. Claims require human review.</p></section>
-<h2>Project discovery</h2><p>Route coverage: {coverage_html}</p><div class="grid">{inventory_cards}</div><h2>Engineering domains</h2><div class="grid">{cards}</div><h2>Findings</h2><ul>{avoid or "<li>No confirmed findings recorded.</li>"}</ul><h2>Reports</h2><ul>{links}</ul><p>Source fingerprint: {esc(inv["fingerprint"])}</p></main></html>'''
+<h2>Project discovery</h2><p>Route coverage: {coverage_html}</p><div class="grid">{inventory_cards}</div><h2>Code quality signals</h2><div class="grid">{quality_cards}</div><h2>Engineering domains</h2><div class="grid">{cards}</div><h2>Findings</h2><ul>{avoid or "<li>No confirmed findings recorded.</li>"}</ul><h2>Reports</h2><ul>{links}</ul><p>Source fingerprint: {esc(inv["fingerprint"])}</p></main></html>'''
     (out/'dashboard.html').write_text(doc,encoding='utf-8')
     print(out)
 

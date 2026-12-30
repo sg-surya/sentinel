@@ -1,2 +1,8 @@
 # Code quality and architecture
 Inspect entry points, source/module boundaries, build configuration, type checking, lint and existing tests. Search duplicated logic (not only identical lines), unused imports/exports, dead files, repeated UI components, complexity and coupled services. Use native project checks only after inspection/authorization; optional Knip or static scanners if installed. Distinguish candidate duplication from verified redundant logic. Inventory file sizes and LOC; never equate file size with bad architecture. Evidence should name files/lines and concrete alternatives. Preserve intentionally independent implementations and framework conventions.
+
+## v0.3 deterministic quality signals
+
+Read `inventory.json.quality_candidates` for evidence candidates. The runner emits exact trimmed eight-line duplicate windows with file/line references, deduplicated overlapping line coverage (lower bound), circular strongly connected groups in the resolved relative-import graph, unobserved direct dependency imports, large-file thresholds, unresolved relative imports and decision-token counts. It does not claim semantic duplication, unused code, cyclomatic complexity or actual runtime cycles.
+
+Review the located code against the domain check. Confirm intended reuse, import semantics (type-only imports may not cause runtime cycles), framework conventions, scripts/config/CSS use, and dynamic aliases before marking a finding. Record eligible source lines, caps and analysis limitations; do not automatically score heuristic metrics. Run project-native linters/typechecks only if permitted and safe. Recommend smallest behavior-preserving changes, with targeted verification. Do not optimize in diagnostic mode.

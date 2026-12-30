@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+- Added bounded exact duplicate-window detection and lower-bound duplicated-line metrics.
+- Added iterative circular-import graph analysis, large-file candidates, dependency import gaps, and unresolved import counts.
+- Integrated static quality candidates into domain reports and dashboard, without automatically assigning check scores.
+- Added regression tests for source-location evidence, redaction, cycle analysis and analysis caps.
+
 ## 0.2.0 — 2026-12-30
 - Added heuristic framework route, endpoint, component, SDK, HTTP, schema and import graph discovery.
 - Added static/runtime route coverage candidates and dashboard discovery metrics.

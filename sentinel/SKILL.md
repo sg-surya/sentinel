@@ -3,7 +3,7 @@ name: sentinel
 description: Run a full-stack web application production-readiness diagnostic audit when asked to use SENTINEL, audit a vibe-coded app, assess project health, or prepare a release. Discover pages, routes, APIs, architecture, integrations and data models; evaluate eight engineering domains, produce evidence-linked Markdown reports, an HTML dashboard, scores and prioritized recommendations. Do not change application source in diagnostic mode.
 ---
 
-# SENTINEL — Diagnostic Engine v0.2
+# SENTINEL — Diagnostic Engine v0.3
 
 Act as a release engineering team. Audit the current application, not SENTINEL itself. Default to diagnostic only; do not optimize or deploy. Use relative paths to this skill's bundled scripts and references; never assume the skill lives inside the target project.
 
@@ -20,7 +20,7 @@ Act as a release engineering team. Audit the current application, not SENTINEL i
 
 1. Confirm project root and user intent. Inspect repository status and applicable project instructions; do not reset/stash. Use Python 3.9+ if available:
    `python "<skill-dir>/scripts/sentinel.py" init --root "<project-root>"`
-   The command writes only a fresh `.sentinel/runs/<run-id>/` directory and reports its path. Read its inventory and assessment template. Inventory is heuristic, not exhaustive; reconcile it against actual routing, source, manifests, and architecture. Reconcile candidate routes, endpoints, components, import edges, integrations, database declarations and coverage rows with the discovery guide; record confirmed discovery in assessment.json.
+   The command writes only a fresh `.sentinel/runs/<run-id>/` directory and reports its path. Read its inventory and assessment template. Inventory is heuristic, not exhaustive; reconcile it against actual routing, source, manifests, and architecture. Reconcile candidate routes, endpoints, components, import edges, integrations, database declarations, quality candidates and coverage rows with the discovery guide; record confirmed discovery in assessment.json.
 2. Assess applicable checks in [assets/checks.json](assets/checks.json), using the relevant reference one domain at a time:
    - [Code quality and architecture](references/code-quality.md)
    - [Database engineering](references/database.md)

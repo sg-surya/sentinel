@@ -1,6 +1,6 @@
 # SENTINEL
 
-A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. The first milestone is diagnosis, not automated repair.
+A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. Current development milestone: v0.3.0, diagnosis only (not automated repair).
 
 ## Quick start
 
@@ -20,7 +20,7 @@ Review the generated inventory and populate the assessment in the returned run d
 ```sh
 python sentinel/scripts/sentinel.py report --root /path/to/project --run RUN_ID
 ```
-Open the resulting `dashboard.html`. Reports include eight domains plus discovery, summary and recommendations. Candidate counts are heuristic; scores exclude unverified checks and cannot override blockers. No application source changes in diagnostic mode. Do not commit private audit outputs.
+Open the resulting `dashboard.html`. Reports include eight domains plus discovery, summary and recommendations. Discovery and code-quality metrics are heuristic candidates (exact duplicate windows, resolved-import cycles and static usage gaps); scores exclude unverified checks and cannot override blockers. No application source changes in diagnostic mode. Do not commit private audit outputs.
 
 ## Development
 
