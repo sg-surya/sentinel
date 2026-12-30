@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0 — 2026-12-30
+- Add static accessibility and loading cues, plus optional authorized loopback-only Playwright measurement.
+
 ## 0.5.0 — 2026-12-30
 - Add bounded, value-redacted static security review cues; no automatic security verdicts or network scans.
 

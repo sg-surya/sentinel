@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.5: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.6: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -15,6 +15,7 @@ from discovery import Discovery
 from quality import Quality
 from database import Database
 from security import Security
+from browser_probe import WebSignals, probe
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode'}
@@ -33,7 +34,7 @@ def write(path, obj):
 def fingerprint_and_inventory(root):
     digest=hashlib.sha256()
     counts=collections.Counter()
-    dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security()
+    dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security(); web=WebSignals()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
@@ -69,6 +70,7 @@ def fingerprint_and_inventory(root):
                 quality.inspect(rel,src)
                 database.inspect(rel,src)
                 security.inspect(rel,src)
+                web.inspect(rel,src)
             if name=='package.json':
                 try:
                     m=json.loads(src)
@@ -81,7 +83,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.5.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.6.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -92,6 +94,7 @@ def fingerprint_and_inventory(root):
     inv['quality_candidates']=quality.finalize(inv,scanner.imports)
     inv['database_candidates']=database.finalize(inv)
     inv['security_candidates']=security.finalize(inv)
+    inv['web_candidates']=web.finalize()
     return inv
 
 def safe_dir(root, run=None, create=False):
@@ -113,7 +116,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.5.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.6.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -220,6 +223,8 @@ def report(root,run):
             lines.extend(['','## Static database evidence candidates','~~~json',json.dumps(inv['database_candidates'],indent=2,ensure_ascii=False),'~~~'])
         if d['id']=='security-audit':
             lines.extend(['','## Static security review cues','~~~json',json.dumps(inv.get('security_candidates',{}),indent=2,ensure_ascii=False),'~~~'])
+        if d['id'] in {'ui-ux-audit','performance-audit'}:
+            lines.extend(['','## Static web review cues','~~~json',json.dumps(inv.get('web_candidates',{}),indent=2,ensure_ascii=False),'~~~'])
         (reports/f"{idx:02}-{d['id']}.md").write_text('\n'.join(lines)+'\n',encoding='utf-8')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]
@@ -250,14 +255,18 @@ def report(root,run):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest='action',required=True)
-    for action in ['init','report']:
+    for action in ['init','report','browser']:
         sp=sub.add_parser(action);sp.add_argument('--root',required=True)
         if action=='report': sp.add_argument('--run',required=True)
+        if action=='browser':
+            sp.add_argument('--url',required=True); sp.add_argument('--executable'); sp.add_argument('--authorized-local',action='store_true',required=True)
     args=parser.parse_args(); root=Path(args.root).resolve()
     if not root.is_dir(): parser.error('Project root must be a directory')
     try:
-        init(root) if args.action=='init' else report(root,args.run)
-    except (ValueError,OSError,KeyError,TypeError) as e:
+        if args.action=='init': init(root)
+        elif args.action=='report': report(root,args.run)
+        else: print(json.dumps(probe(args.url,args.executable),indent=2))
+    except (ValueError,OSError,KeyError,TypeError,ImportError,RuntimeError) as e:
         print('SENTINEL:',e,file=sys.stderr);return 2
     return 0
 

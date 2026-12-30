@@ -3,7 +3,7 @@ name: sentinel
 description: Run a full-stack web application production-readiness diagnostic audit when asked to use SENTINEL, audit a vibe-coded app, assess project health, or prepare a release. Discover pages, routes, APIs, architecture, integrations and data models; evaluate eight engineering domains, produce evidence-linked Markdown reports, an HTML dashboard, scores and prioritized recommendations. Do not change application source in diagnostic mode.
 ---
 
-# SENTINEL — Diagnostic Engine v0.5
+# SENTINEL — Diagnostic Engine v0.6
 
 Act as a release engineering team. Audit the current application, not SENTINEL itself. Default to diagnostic only; do not optimize or deploy. Use relative paths to this skill's bundled scripts and references; never assume the skill lives inside the target project.
 

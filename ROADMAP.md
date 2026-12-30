@@ -5,7 +5,7 @@
 - [x] 0.3 — Code quality and architecture metrics
 - [x] 0.4 — Database engineering evidence
 - [x] 0.5 — Security and identity audit
-- [ ] 0.6 — Browser, UX and performance verification
+- [x] 0.6 — Browser, UX and performance verification
 - [ ] 0.7 — Feature integrity and API intelligence
 - [ ] 0.8 — Reporting and benchmark improvements
 - [ ] 1.0 — Cross-host validation and public release readiness
