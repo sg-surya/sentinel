@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SENTINEL v0.4: local inventory and evidence-linked report generator."""
+"""SENTINEL v0.5: local inventory and evidence-linked report generator."""
 import argparse
 import collections
 import datetime as dt
@@ -14,6 +14,7 @@ import uuid
 from discovery import Discovery
 from quality import Quality
 from database import Database
+from security import Security
 
 REGISTRY = Path(__file__).resolve().parents[1] / 'assets' / 'checks.json'
 SKIP = {'.git','.sentinel','node_modules','dist','build','coverage','.next','.nuxt','.venv','venv','__pycache__','.cache','.turbo','.idea','.vscode'}
@@ -32,7 +33,7 @@ def write(path, obj):
 def fingerprint_and_inventory(root):
     digest=hashlib.sha256()
     counts=collections.Counter()
-    dep=set(); scanner=Discovery(); quality=Quality(); database=Database()
+    dep=set(); scanner=Discovery(); quality=Quality(); database=Database(); security=Security()
     skipped=[]; manifests=[]; total=0; loc=0; files=[]
     locks=[]; configs=[]; asset_count=0
     for base, dirs, names in os.walk(root, followlinks=False):
@@ -67,6 +68,7 @@ def fingerprint_and_inventory(root):
                 scanner.inspect(rel,src)
                 quality.inspect(rel,src)
                 database.inspect(rel,src)
+                security.inspect(rel,src)
             if name=='package.json':
                 try:
                     m=json.loads(src)
@@ -79,7 +81,7 @@ def fingerprint_and_inventory(root):
                     manifests.append({'path':rel,'scripts':sorted(manifest_scripts) if isinstance(manifest_scripts,dict) else [],'dependency_groups':groups})
                 except (ValueError,TypeError,AttributeError): skipped.append(rel)
     details=scanner.finalize(dep)
-    inv={'schema_version':'0.4.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
+    inv={'schema_version':'0.5.0','fingerprint':digest.hexdigest(), 'file_count':total,'source_file_count':len(files),'source_lines':loc,
          'source_extensions':dict(counts),'manifests':manifests,'dependencies':sorted(dep),'lockfiles':locks,'config_candidates':configs,
          'asset_count':asset_count,'source_files':files,
          'largest_source_files':sorted(files,key=lambda x:x['lines'],reverse=True)[:20],'excluded_or_unreadable':skipped,
@@ -89,6 +91,7 @@ def fingerprint_and_inventory(root):
     inv['candidate_counts']={k:len(inv[k]) for k in ['route_candidates','endpoint_candidates','entity_candidates','component_candidates','http_request_candidates','local_import_edges','integration_details','test_file_candidates']}
     inv['quality_candidates']=quality.finalize(inv,scanner.imports)
     inv['database_candidates']=database.finalize(inv)
+    inv['security_candidates']=security.finalize(inv)
     return inv
 
 def safe_dir(root, run=None, create=False):
@@ -110,7 +113,7 @@ def init(root):
     write(folder/'inventory.json',inv)
     results=[{'id':c['id'],'status':'NOT_VERIFIED','observation':'','evidence':[],
               'severity':'info','impact':'','recommendation':'','verification':''} for d in registry() for c in d['checks']]
-    write(folder/'assessment.json',{'version':'0.4.0','fingerprint':inv['fingerprint'],'project':root.name,
+    write(folder/'assessment.json',{'version':'0.5.0','fingerprint':inv['fingerprint'],'project':root.name,
          'discovery_summary':'','confirmed_routes':[],'confirmed_endpoints':[],'confirmed_entities':[],'feature_matrix':[],
          'coverage_map':inv['coverage_candidates'],'confirmed_components':[],'confirmed_integrations':[],'confirmed_http_requests':[],'limitations':list(inv['limitations']),'checks':results})
     print(folder)
@@ -215,6 +218,8 @@ def report(root,run):
             lines.extend(['','## Candidate evidence','~~~json',json.dumps(q,indent=2,ensure_ascii=False),'~~~'])
         if d['id']=='database-engineering' and inv.get('database_candidates'):
             lines.extend(['','## Static database evidence candidates','~~~json',json.dumps(inv['database_candidates'],indent=2,ensure_ascii=False),'~~~'])
+        if d['id']=='security-audit':
+            lines.extend(['','## Static security review cues','~~~json',json.dumps(inv.get('security_candidates',{}),indent=2,ensure_ascii=False),'~~~'])
         (reports/f"{idx:02}-{d['id']}.md").write_text('\n'.join(lines)+'\n',encoding='utf-8')
     verdict='NO-GO' if blocker else 'INCONCLUSIVE' if mandatory_gap or not assessed_total else 'REVIEW REQUIRED' if other_gap else 'GO CANDIDATE'
     vals=[s['score'] for s in scores if s['score'] is not None]

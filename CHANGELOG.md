@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.0 — 2026-12-30
+- Add bounded, value-redacted static security review cues; no automatic security verdicts or network scans.
+
 ## 0.4.0 — 2026-12-30
 - Add static database schema, constraints, query, migrations and RLS candidates with report evidence.
 - Fix CI matrix for Ubuntu Python 3.9 availability.

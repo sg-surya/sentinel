@@ -1,2 +1,5 @@
 # Security and identity
 Map every route and API to expected public/authenticated/admin/tenant access. Inspect server-side permission checks and database policies, input validation, secrets management, session expiry, dependencies, file uploads and relevant headers. Check frontend guard is not sole authorization. Test allowed and denied roles only against approved local/staging fixture; no live credential testing, external probing or production scans by default. Use redacted file/line and test evidence. Report inaccessible roles/routes separately. References: OWASP ASVS https://asvs.owasp.org/ and OWASP Top 10 https://owasp.org/Top10/.
+
+### Deterministic security candidates (v0.5)
+Inspect inventory.security_candidates; follow source locations, not matched strings. A guard marker is not proof of enforcement. Reconcile authorization at every server handler and data access boundary, including tenant separation. Confirm secret exposure without recording values; advise rotation only if exposure is confirmed. Dependency advisories remain NOT_VERIFIED until an approved advisory scanner runs. Do not send active probes to production.
