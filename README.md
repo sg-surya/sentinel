@@ -1,6 +1,6 @@
 # SENTINEL
 
-A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. Current development milestone: v0.6.0, diagnosis only (not automated repair).
+A portable agent skill for evidence-based production readiness diagnostics of full-stack web applications. Current development milestone: v0.7.0, diagnosis only (not automated repair).
 
 ## Quick start
 

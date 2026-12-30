@@ -1,2 +1,4 @@
 # Feature integrity
 Discover intended critical journeys from docs, UI and user context. Trace UI trigger -> handler -> API/permission -> actual persistence or side effect -> readback/reload -> error state. Verify expected success and relevant negative cases with synthetic data. Make a truth matrix with intended behavior, source, environment and status. Distinguish mock/demo feature that is intentionally scoped from false success, placeholder API, ignored errors or dead button. Never claim a feature works based on presence of implementation alone.
+
+Use feature_api_candidates to inspect placeholders and synthetic success cues. Match these to confirmed journeys: expected action, observed response, durable readback, negative cases and checked role. A TODO alone is not a failed feature and a static persistence marker does not establish durability.

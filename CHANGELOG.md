@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0 — 2026-12-30
+- Add static feature integrity and API/AI review cues, and assumption-driven token cost calculator.
+
 ## 0.6.0 — 2026-12-30
 - Add static accessibility and loading cues, plus optional authorized loopback-only Playwright measurement.
 
